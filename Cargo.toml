@@ -1,0 +1,26 @@
+[package]
+name = "w5-antimatter-dimensions"
+version = "0.1.0"
+edition = "2024"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = 0 }
+missing-errors-doc = { level = "allow", priority = 1 }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
+[dependencies]
+cbor4ii = { version = "1.2.2", features = ["serde1", "use_std"] }
+ratatui = { version = "0.30.0", default-features = false, features = [
+    "crossterm",
+    "macros",
+    "std",
+    "underline-color",
+] }
+serde = { version = "1.0.228", features = ["derive"] }
+tokio = { version = "1.52.3", features = ["rt-multi-thread", "sync", "fs", "macros"] }
