@@ -1,1 +1,4 @@
-pub struct GameEvent {}
+pub enum GameEvent {
+    ExitGame,
+    Unused,
+}

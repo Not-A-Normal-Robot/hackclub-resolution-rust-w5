@@ -9,16 +9,16 @@ async fn main() -> io::Result<()> {
     std::thread::scope(|s| {
         let (event_tx, event_rx) = mpsc::sync_channel(GAME_EVENT_BUFFER_SIZE);
 
-        let state = AppStateWrapper::new(event_rx);
+        let mut state = AppStateWrapper::new(event_rx);
         let state_rx = state.subscribe();
 
         std::thread::Builder::new()
             .name("logic".into())
-            .spawn_scoped(s, || logic_thread(state))?;
+            .spawn_scoped(s, move || logic_thread(&mut state))?;
 
         std::thread::Builder::new()
             .name("ui".into())
-            .spawn_scoped(s, || ui_thread(state_rx, event_tx))?;
+            .spawn_scoped(s, move || ui_thread(&state_rx, &event_tx))?;
 
         Ok::<(), io::Error>(())
     })

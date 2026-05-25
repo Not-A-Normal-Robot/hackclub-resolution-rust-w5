@@ -1,6 +1,7 @@
 use std::sync::mpsc;
 
 use serde::{Deserialize, Serialize};
+use strum_macros::EnumIs;
 use tokio::sync::watch;
 
 use crate::events::GameEvent;
@@ -8,32 +9,36 @@ use crate::events::GameEvent;
 /// A wrapper for the app state.
 pub struct AppStateWrapper {
     /// Receives game events from UI thread.
-    event_rx: mpsc::Receiver<GameEvent>,
+    pub(crate) event_rx: mpsc::Receiver<GameEvent>,
     /// Sender to the UI thread.
-    ui_tx: watch::Sender<Option<AppState>>,
+    pub(crate) ui_tx: watch::Sender<AppState>,
 }
 
 impl AppStateWrapper {
     /// Creates a new app state wrapper.
+    #[must_use]
     pub fn new(event_rx: mpsc::Receiver<GameEvent>) -> Self {
-        let (ui_tx, _) = watch::channel(None);
+        let (ui_tx, _) = watch::channel(AppState::Loading);
         Self { event_rx, ui_tx }
     }
 
     /// Get a receiver for listening to events
     /// when the inner app state changes
-    pub fn subscribe(&self) -> watch::Receiver<Option<AppState>> {
+    #[must_use]
+    pub fn subscribe(&self) -> watch::Receiver<AppState> {
         self.ui_tx.subscribe()
     }
 }
 
 /// The internal app state.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, EnumIs)]
 pub enum AppState {
     Loading,
+    Exiting,
 }
 
 impl AppState {
+    #[must_use]
     pub fn new() -> Self {
         Self::Loading
     }
