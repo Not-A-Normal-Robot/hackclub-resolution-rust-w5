@@ -16,6 +16,7 @@ strip = "symbols"
 
 [dependencies]
 cbor4ii = { version = "1.2.2", features = ["serde1", "use_std"] }
+dirs = "6.0.0"
 ratatui = { version = "0.30.0", default-features = false, features = [
     "crossterm",
     "macros",
@@ -25,4 +26,4 @@ ratatui = { version = "0.30.0", default-features = false, features = [
 serde = { version = "1.0.228", features = ["derive"] }
 strum = "0.28.0"
 strum_macros = "0.28.0"
-tokio = { version = "1.52.3", features = ["rt-multi-thread", "sync", "fs", "macros"] }
+tokio = { version = "1.52.3", features = ["sync", "io-util", "fs"] }

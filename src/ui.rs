@@ -60,9 +60,12 @@ fn render_loop<W: Write>(
 
 fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>) {
     let state = state_rx.borrow();
-    match *state {
+    match &*state {
         AppState::Loading => {
             frame.render_widget("Loading...", frame.area());
+        }
+        AppState::InGame(gstate) => {
+            frame.render_widget(format!("{gstate:?}"), frame.area());
         }
         AppState::Exiting => {
             frame.render_widget("Goodbye!", frame.area());
@@ -90,10 +93,11 @@ fn handle_event(
 ) {
     let state = state_rx.borrow();
 
-    match *state {
+    match &*state {
         AppState::Loading => {
             handle_event_loading(event_tx, event);
         }
+        AppState::InGame(_gstate) => todo!(),
         AppState::Exiting => (),
     }
 }

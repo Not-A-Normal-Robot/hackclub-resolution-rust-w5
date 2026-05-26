@@ -31,9 +31,10 @@ impl AppStateWrapper {
 }
 
 /// The internal app state.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, EnumIs)]
+#[derive(Clone, Debug, PartialEq, EnumIs)]
 pub enum AppState {
     Loading,
+    InGame(GameState),
     Exiting,
 }
 
@@ -47,5 +48,17 @@ impl AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// The saveable game state and statistics.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GameState {
+    antimatter: f64,
+}
+
+impl Default for GameState {
+    fn default() -> Self {
+        Self { antimatter: 10.0 }
     }
 }

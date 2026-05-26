@@ -4,8 +4,7 @@ use w5_antimatter_dimensions::{AppStateWrapper, logic::logic_thread, ui::ui_thre
 
 const GAME_EVENT_BUFFER_SIZE: usize = 128;
 
-#[tokio::main]
-async fn main() -> io::Result<()> {
+fn main() -> io::Result<()> {
     std::thread::scope(|s| {
         let (event_tx, event_rx) = mpsc::sync_channel(GAME_EVENT_BUFFER_SIZE);
 
