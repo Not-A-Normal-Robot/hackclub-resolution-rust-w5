@@ -1,12 +1,7 @@
-use core::ptr::fn_addr_eq;
 use std::{
+    fs::{self, OpenOptions},
     io::{self, Write as _},
     path::PathBuf,
-};
-
-use tokio::{
-    fs::{self, File, OpenOptions},
-    io::AsyncWriteExt,
 };
 
 use crate::state::GameState;
@@ -25,7 +20,7 @@ impl SavesDir {
     ///
     /// # Eager
     /// This will attempt to create the directory (recursively) if nonexistent.
-    async fn new() -> io::Result<Self> {
+    fn new() -> io::Result<Self> {
         let data_dir = dirs::data_dir().ok_or(io::Error::new(
             io::ErrorKind::Unsupported,
             "The data directory is not defined for this platform.",
@@ -33,7 +28,7 @@ impl SavesDir {
         let storage_dir = data_dir.join(STORAGE_DIR_NAME);
         let saves_dir = storage_dir.join(SAVES_DIR_NAME);
 
-        fs::create_dir_all(&saves_dir).await?;
+        fs::create_dir_all(&saves_dir)?;
 
         Ok(Self(storage_dir))
     }
@@ -58,7 +53,7 @@ impl SaveFile {
 
     /// Overwrites this file with a game state, attempting to
     /// do things automatically when possible.
-    async fn save(&self, state: &GameState) -> io::Result<()> {
+    fn save(&self, state: &GameState) -> io::Result<()> {
         let mut bytes = Vec::with_capacity(Self::HEADER.len() + Self::FOOTER.len());
 
         std::io::Write::write_all(&mut bytes, Self::HEADER.as_slice())?;
@@ -72,25 +67,24 @@ impl SaveFile {
             .append(false)
             .create(true)
             .truncate(true)
-            .open(&tmp_file_path)
-            .await?;
+            .open(&tmp_file_path)?;
 
-        tmp_file.write_all(&bytes).await?;
+        tmp_file.write_all(&bytes)?;
 
-        tmp_file.flush().await?;
-        tmp_file.sync_data().await?;
+        tmp_file.flush()?;
+        tmp_file.sync_data()?;
         drop(tmp_file);
 
-        fs::copy(&self.0, &old_file_path).await?;
-        fs::rename(tmp_file_path, &self.0).await?;
+        fs::copy(&self.0, &old_file_path)?;
+        fs::rename(tmp_file_path, &self.0)?;
 
         Ok(())
     }
 
     /// Reads the file and parses it if it exists, otherwise returns
     /// `Ok(None)`.
-    async fn load(&self) -> io::Result<Option<GameState>> {
-        let res = fs::read(&self.0).await;
+    fn load(&self) -> io::Result<Option<GameState>> {
+        let res = fs::read(&self.0);
 
         let bytes = match res {
             Ok(b) => b,
@@ -129,12 +123,16 @@ impl SaveFile {
     }
 }
 
-pub(crate) async fn save(state: &GameState) -> io::Result<()> {
-    let dir = SavesDir::new().await?;
-    dir.main_save_file().save(state).await
+/// # Blocks
+/// This should be run in a separate thread.
+pub(crate) fn save(state: &GameState) -> io::Result<()> {
+    let dir = SavesDir::new()?;
+    dir.main_save_file().save(state)
 }
 
-pub(crate) async fn load() -> io::Result<Option<GameState>> {
-    let dir = SavesDir::new().await?;
-    dir.main_save_file().load().await
+/// # Blocks
+/// This should be run in a separate thread.
+pub(crate) fn load() -> io::Result<Option<GameState>> {
+    let dir = SavesDir::new()?;
+    dir.main_save_file().load()
 }
