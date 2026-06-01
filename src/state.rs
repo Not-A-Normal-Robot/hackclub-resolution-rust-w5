@@ -1,4 +1,3 @@
-use core::ops::Div;
 use std::{
     io,
     sync::{Arc, mpsc},
@@ -10,10 +9,7 @@ use serde::{Deserialize, Serialize};
 use strum_macros::EnumIs;
 use tokio::sync::watch;
 
-use crate::{
-    consts::DIMENSION_COUNT, events::GameEvent,
-    mechanics::antimatter_dimensions::AntimatterDimension,
-};
+use crate::{events::GameEvent, mechanics::antimatter_dimensions::AntimatterDimensions};
 
 /// A wrapper for the app state.
 pub struct AppStateWrapper {
@@ -88,7 +84,7 @@ impl Default for AppState {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GameState {
     antimatter: f64,
-    antimatter_dimensions: [AntimatterDimension; DIMENSION_COUNT],
+    antimatter_dimensions: AntimatterDimensions,
     #[doc(alias = "dimshift")]
     #[doc(alias = "dimension boost")]
     #[doc(alias = "dimension shift")]
@@ -101,7 +97,7 @@ pub struct GameState {
 impl GameState {
     pub const STARTING_STATE: Self = Self {
         antimatter: 10.0,
-        antimatter_dimensions: [AntimatterDimension::DEFAULT; DIMENSION_COUNT],
+        antimatter_dimensions: AntimatterDimensions::DEFAULT,
         dimboosts: 0,
         antimatter_galaxies: 0,
         sacrifice_state: SacrificeState {
@@ -120,38 +116,10 @@ impl Default for GameState {
 /// Represents the current state for Dimensional Sacrifice
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SacrificeState {
-    total_first_dims_sacrificed: f64,
-}
-
-impl SacrificeState {
-    /// Gets the resource gain multiplier.
-    #[must_use]
-    pub fn get_multiplier(self) -> f64 {
-        self.total_first_dims_sacrificed
-            .log10()
-            .div(10.0)
-            .max(1.0)
-            .powf(2.0)
-    }
-
-    /// Apply the effect of sacrificing.
-    pub fn add_to_sacrifice(&mut self, first_ad_qty: f64) {
-        self.total_first_dims_sacrificed += first_ad_qty;
-    }
-
-    /// Get the displayed relative multiplier for
-    /// the 8th dimension if the user sacrifices
-    /// right now.
-    #[must_use]
-    pub fn relative_multiplier(self, first_ad_qty: f64) -> f64 {
-        let mut copied = self;
-        copied.add_to_sacrifice(first_ad_qty);
-
-        copied.get_multiplier() / self.get_multiplier()
-    }
+    pub total_first_dims_sacrificed: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TickspeedState {
-    bought_amount: u64,
+    pub bought_amount: u64,
 }

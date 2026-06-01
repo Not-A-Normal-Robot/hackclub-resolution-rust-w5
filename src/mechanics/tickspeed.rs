@@ -1,3 +1,5 @@
+use crate::state::TickspeedState;
+
 /// Gets the multiplier to the tick interval from a single tickspeed upgrade.
 #[must_use]
 pub fn get_tickspeed_interval_multiplier(mut galaxy_qty: f64) -> f64 {
@@ -24,6 +26,60 @@ pub fn get_tickspeed_interval_multiplier(mut galaxy_qty: f64) -> f64 {
 #[must_use]
 pub fn get_tickspeed_resource_multiplier(galaxy_qty: f64) -> f64 {
     get_tickspeed_interval_multiplier(galaxy_qty).recip()
+}
+
+/// Returns whether or not the Tickspeed upgrade is unlocked.
+///
+/// # Parameters
+/// `bought_ad_2`: The amount of bought 2nd Antimatter Dimensions.
+#[must_use]
+pub fn is_unlocked(bought_ad_2: f64) -> bool {
+    bought_ad_2 > 0.0
+}
+
+impl TickspeedState {
+    /// How much the next tickspeed upgrade will cost.
+    #[must_use]
+    pub fn cost(self) -> f64 {
+        let exp = self.bought_amount.saturating_add(2);
+        let exp = i32::try_from(exp).unwrap_or(i32::MAX);
+
+        10.0f64.powi(exp)
+    }
+
+    /// Attempts to buy one tickspeed upgrade if possible.
+    pub fn buy_one(&mut self, bought_ad_2: f64, antimatter: &mut f64) {
+        if !is_unlocked(bought_ad_2) {
+            return;
+        }
+
+        let cost = self.cost();
+
+        if (cost > *antimatter) {
+            return;
+        }
+
+        *antimatter -= cost;
+        self.bought_amount += 1;
+    }
+
+    /// Buys as many tickspeed upgrades as possible.
+    pub fn buy_max(&mut self, bought_ad_2: f64, antimatter: &mut f64) {
+        if !is_unlocked(bought_ad_2) {
+            return;
+        }
+
+        loop {
+            let cost = self.cost();
+
+            if cost > *antimatter {
+                break;
+            }
+
+            *antimatter -= cost;
+            self.bought_amount += 1;
+        }
+    }
 }
 
 #[cfg(test)]
