@@ -13,7 +13,7 @@ use ratatui::{
     style::Style,
     text::Text,
 };
-use std::io::{self, Write};
+use std::io::{self, BufWriter, Write};
 use std::sync::mpsc;
 use tokio::sync::watch::{self};
 
@@ -26,7 +26,7 @@ pub fn ui_thread(
     enable_raw_mode()?;
     let mut stderr = io::stderr();
     execute!(stderr, EnterAlternateScreen, EnableMouseCapture)?;
-    let backend = CrosstermBackend::new(stderr);
+    let backend = CrosstermBackend::new(BufWriter::new(std::io::stderr()));
     let mut terminal = Terminal::new(backend)?;
 
     // TODO: run app
