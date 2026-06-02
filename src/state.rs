@@ -39,20 +39,13 @@ impl AppStateWrapper {
 pub(crate) type SaverJH = JoinHandle<io::Result<()>>;
 
 /// The internal app state.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "most of the time it's going to be `InGame` anyway
-    so boxing anything wouldn't really help"
-)]
 #[derive(Debug, EnumIs)]
 pub enum AppState {
     Loading,
     LoadFailed(Arc<io::Error>),
     InGame {
         game_state: GameState,
-        last_save: Instant,
-        saver_thread: Option<SaverJH>,
-        last_save_result: io::Result<()>,
+        save_status: SaveStatus,
     },
     Exiting,
 }
@@ -67,9 +60,10 @@ impl AppState {
     pub(crate) fn new_in_game(game_state: GameState) -> Self {
         Self::InGame {
             game_state,
-            last_save: Instant::now(),
-            saver_thread: None,
-            last_save_result: Ok(()),
+            save_status: SaveStatus::Waiting {
+                last_save: Instant::now(),
+                last_save_result: Ok(()),
+            },
         }
     }
 }
@@ -78,6 +72,17 @@ impl Default for AppState {
     fn default() -> Self {
         Self::new()
     }
+}
+
+#[derive(Debug)]
+pub enum SaveStatus {
+    Waiting {
+        last_save: Instant,
+        last_save_result: io::Result<()>,
+    },
+    Saving {
+        saver_thread: SaverJH,
+    },
 }
 
 /// The saveable game state and statistics.

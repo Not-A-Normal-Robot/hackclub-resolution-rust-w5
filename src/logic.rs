@@ -9,11 +9,11 @@ use crate::{
     AppStateWrapper,
     consts::DIMENSION_COUNT,
     events::GameEvent,
-    state::{AppState, GameState, SaverJH},
+    state::{AppState, GameState, SaveStatus},
 };
 
 pub const DURATION_PER_TICK: Duration = Duration::from_millis(20);
-pub const AUTOSAVE_WAIT_DURATION: Duration = Duration::from_mins(1);
+pub const AUTOSAVE_WAIT_DURATION: Duration = Duration::from_secs(15);
 
 pub fn logic_thread(state_wrapper: &mut AppStateWrapper) -> ControlFlow<()> {
     let mut prev_tick = Instant::now();
@@ -68,12 +68,10 @@ fn tick(state_wrapper: &mut AppStateWrapper, _dt: Duration) -> ControlFlow<()> {
         AppState::Loading => *s = tick_load(),
         AppState::InGame {
             game_state,
-            last_save,
-            saver_thread,
-            last_save_result,
+            save_status,
         } => {
             tick_in_game(game_state);
-            autosave_if_needed(game_state, last_save, saver_thread, last_save_result);
+            autosave_if_needed(game_state, save_status);
         }
         AppState::LoadFailed(..) | AppState::Exiting => (),
     });
@@ -122,40 +120,54 @@ fn tick_in_game(game_state: &mut GameState) {
     }
 }
 
-fn autosave_if_needed(
-    game_state: &mut GameState,
-    last_save: &mut Instant,
-    saver_thread: &mut Option<SaverJH>,
-    last_save_result: &mut io::Result<()>,
-) {
-    if let Some(jh) = saver_thread.take() {
-        if !jh.is_finished() {
-            return;
+fn autosave_if_needed(game_state: &mut GameState, save_status: &mut SaveStatus) {
+    match save_status {
+        SaveStatus::Saving { saver_thread } => {
+            if !saver_thread.is_finished() {
+                return;
+            }
+
+            let SaveStatus::Saving { saver_thread } = core::mem::replace(
+                save_status,
+                SaveStatus::Waiting {
+                    last_save: Instant::now(),
+                    last_save_result: Ok(()),
+                },
+            ) else {
+                unreachable!()
+            };
+
+            let res = saver_thread
+                .join()
+                .map_err(|_| io::Error::other("saver thread panicked"))
+                .flatten();
+
+            *save_status = SaveStatus::Waiting {
+                last_save: Instant::now(),
+                last_save_result: res,
+            }
         }
+        SaveStatus::Waiting {
+            last_save,
+            last_save_result,
+        } => {
+            if Instant::now().duration_since(*last_save) < AUTOSAVE_WAIT_DURATION {
+                return;
+            }
 
-        let res = jh
-            .join()
-            .map_err(|_| io::Error::other("saver thread panicked"))
-            .flatten();
-        *last_save_result = res;
-        *last_save = Instant::now();
-        return;
-    }
+            let state = (*game_state).clone();
 
-    if Instant::now().duration_since(*last_save) < AUTOSAVE_WAIT_DURATION {
-        return;
-    }
+            let thread = std::thread::Builder::new()
+                .name("saver".into())
+                .spawn(move || crate::storage::save(&state));
 
-    let state = (*game_state).clone();
-    let thread = std::thread::Builder::new()
-        .name("saver".into())
-        .spawn(move || crate::storage::save(&state));
-
-    match thread {
-        Ok(t) => *saver_thread = Some(t),
-        Err(e) => {
-            *last_save = Instant::now();
-            *last_save_result = Err(e);
+            match thread {
+                Ok(saver_thread) => *save_status = SaveStatus::Saving { saver_thread },
+                Err(e) => {
+                    *last_save = Instant::now();
+                    *last_save_result = Err(e);
+                }
+            }
         }
     }
 }
