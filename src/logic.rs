@@ -63,14 +63,14 @@ fn handle_event(state_wrapper: &mut AppStateWrapper, event: &GameEvent) -> Contr
     ControlFlow::Continue(())
 }
 
-fn tick(state_wrapper: &mut AppStateWrapper, _dt: Duration) -> ControlFlow<()> {
+fn tick(state_wrapper: &mut AppStateWrapper, dt: Duration) -> ControlFlow<()> {
     state_wrapper.state.send_modify(|s| match s {
         AppState::Loading => *s = tick_load(),
         AppState::InGame {
             game_state,
             save_status,
         } => {
-            tick_in_game(game_state);
+            tick_in_game(game_state, dt);
             autosave_if_needed(game_state, save_status);
         }
         AppState::LoadFailed(..) | AppState::Exiting => (),
@@ -91,7 +91,7 @@ fn tick_load() -> AppState {
     }
 }
 
-fn tick_in_game(game_state: &mut GameState) {
+fn tick_in_game(game_state: &mut GameState, dt: Duration) {
     #[expect(
         clippy::cast_precision_loss,
         reason = "we don't care too much about imprecision"
@@ -110,7 +110,7 @@ fn tick_in_game(game_state: &mut GameState) {
         );
         let amount = ads.accumulated_qtys[i];
 
-        let generated = amount * mult;
+        let generated = amount * mult * dt.as_secs_f64();
 
         if i == 0 {
             game_state.antimatter += generated;

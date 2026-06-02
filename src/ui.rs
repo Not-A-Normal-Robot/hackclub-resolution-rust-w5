@@ -1,6 +1,10 @@
-use crate::events::GameEvent;
-use crate::state::AppState;
+use crate::state::{AppState, SaveStatus, TabState, UiState};
+use crate::{events::GameEvent, state::GameState};
 use core::{ops::ControlFlow, time::Duration};
+use ratatui::layout::{Margin, Rect};
+use ratatui::style::Stylize;
+use ratatui::text::Line;
+use ratatui::widgets::{Paragraph, Tabs};
 use ratatui::{
     Frame, Terminal,
     backend::CrosstermBackend,
@@ -49,8 +53,10 @@ fn render_loop<W: Write>(
     state_rx: &watch::Receiver<AppState>,
     event_tx: &mpsc::SyncSender<GameEvent>,
 ) -> io::Result<()> {
+    let mut ui_state = UiState::DEFAULT;
+
     loop {
-        terminal.draw(|f| render(f, state_rx))?;
+        terminal.draw(|f| render(f, state_rx, &ui_state))?;
 
         if handle_events(state_rx, event_tx)?.is_break() {
             return Ok(());
@@ -63,7 +69,7 @@ fn render_loop<W: Write>(
     }
 }
 
-fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>) {
+fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>, ui_state: &UiState) {
     let state = state_rx.borrow();
     match &*state {
         AppState::Loading => {
@@ -78,11 +84,7 @@ fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>) {
             let layout = Layout::default()
                 .direction(Direction::Vertical)
                 .flex(Flex::Center)
-                .constraints(vec![
-                    Constraint::Min(1),
-                    Constraint::Min(1),
-                    Constraint::Min(1),
-                ])
+                .constraints([Constraint::Min(1), Constraint::Min(1), Constraint::Min(1)])
                 .split(frame.area());
 
             let text_style = Style::new().italic();
@@ -97,9 +99,12 @@ fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>) {
             frame.render_widget(error_text, layout[1]);
             frame.render_widget(bottom_text, layout[2]);
         }
-        AppState::InGame { game_state, .. } => {
+        AppState::InGame {
+            game_state,
+            save_status,
+        } => {
             // TODO: Actually render game
-            frame.render_widget(format!("{game_state:?}"), frame.area());
+            render_game(frame, game_state, ui_state, save_status);
         }
         AppState::Exiting => {
             frame.render_widget(
@@ -110,6 +115,72 @@ fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>) {
             );
         }
     }
+}
+
+fn render_game(
+    frame: &mut Frame,
+    game_state: &GameState,
+    ui_state: &UiState,
+    save_status: &SaveStatus,
+) {
+    let tab = Tabs::new(["Dimensions", "About"])
+        .style(Style::default().black().on_white())
+        .select(ui_state.current_tab.into_tab_idx());
+
+    let outer_layout = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Fill(1), Constraint::Min(1)])
+        .split(frame.area());
+
+    let [tab_rect, main_rect, footer_rect] = [outer_layout[0], outer_layout[1], outer_layout[2]];
+
+    frame.render_widget(tab, tab_rect);
+
+    match ui_state.current_tab {
+        TabState::Dimensions => render_game_dimensions(frame, game_state, main_rect),
+        TabState::About => render_game_about(frame, main_rect),
+    }
+
+    let save_line = Line::from(save_status.to_string())
+        .light_blue()
+        .on_dark_gray();
+
+    frame.render_widget(save_line, footer_rect);
+}
+
+fn render_game_dimensions(frame: &mut Frame, game_state: &GameState, mut rect: Rect) {
+    rect.y = rect.y.saturating_add(1);
+    rect.height = rect.height.saturating_sub(1);
+
+    let layout = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            // Padding
+            Constraint::Length(1),
+            // AM
+            Constraint::Min(1),
+            // AM/s
+            Constraint::Min(1),
+            // Padding
+            Constraint::Length(1),
+            // Sacrifice
+            Constraint::Min(1),
+            // Padding
+            Constraint::Length(1),
+            Constraint::Min(2),
+        ]);
+}
+
+fn render_game_about(frame: &mut Frame, rect: Rect) {
+    let rect = rect.inner(Margin::new(2, 2));
+
+    let paragraph = Paragraph::new(
+        "This game is a stripped-down recreation \
+        of Antimatter Dimensions and ends when you reach 1.8e308 antimatter.\n\n\
+        For the full experience, play the real game! <https://ivark.github.io/AntimatterDimensions/>",
+    );
+
+    frame.render_widget(paragraph, rect);
 }
 
 fn handle_events(

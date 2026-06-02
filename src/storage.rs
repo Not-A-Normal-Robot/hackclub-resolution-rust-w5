@@ -1,6 +1,6 @@
 use std::{
     fs::{self, OpenOptions},
-    io::{self, Write as _},
+    io::{self, ErrorKind, Write as _},
     path::PathBuf,
 };
 
@@ -30,7 +30,7 @@ impl SavesDir {
 
         fs::create_dir_all(&saves_dir)?;
 
-        Ok(Self(storage_dir))
+        Ok(Self(saves_dir))
     }
 
     /// Get the abstraction of the main save file.
@@ -67,6 +67,7 @@ impl SaveFile {
             .append(false)
             .create(true)
             .truncate(true)
+            .write(true)
             .open(&tmp_file_path)?;
 
         tmp_file.write_all(&bytes)?;
@@ -75,7 +76,12 @@ impl SaveFile {
         tmp_file.sync_data()?;
         drop(tmp_file);
 
-        fs::copy(&self.0, &old_file_path)?;
+        match fs::copy(&self.0, &old_file_path) {
+            Ok(_) => (),
+            Err(e) if e.kind() == ErrorKind::NotFound => (),
+            Err(e) => return Err(e),
+        }
+
         fs::rename(tmp_file_path, &self.0)?;
 
         Ok(())

@@ -1,4 +1,5 @@
 use std::{
+    fmt::Display,
     io,
     sync::{Arc, mpsc},
     thread::JoinHandle,
@@ -6,7 +7,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use strum_macros::EnumIs;
+use strum_macros::{EnumCount, EnumIs};
 use tokio::sync::watch;
 
 use crate::{events::GameEvent, mechanics::antimatter_dimensions::AntimatterDimensions};
@@ -85,6 +86,34 @@ pub enum SaveStatus {
     },
 }
 
+impl Display for SaveStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Waiting {
+                last_save,
+                last_save_result: Ok(()),
+            } => {
+                write!(
+                    f,
+                    "saved {:.3} s ago",
+                    Instant::now().duration_since(*last_save).as_secs_f32()
+                )
+            }
+            Self::Waiting {
+                last_save,
+                last_save_result: Err(e),
+            } => {
+                write!(
+                    f,
+                    "failed to save {:.3} s ago: {e}",
+                    Instant::now().duration_since(*last_save).as_secs_f32()
+                )
+            }
+            Self::Saving { .. } => f.write_str("saving..."),
+        }
+    }
+}
+
 /// The saveable game state and statistics.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GameState {
@@ -110,6 +139,26 @@ impl GameState {
         },
         tickspeed: TickspeedState { bought_amount: 0 },
     };
+
+    /// Gets the current antimatter rate.
+    #[must_use]
+    pub fn get_antimatter_rate(&self) -> f64 {
+        let mult = self.antimatter_dimensions.get_multiplier(
+            0,
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "we don't care too much about imprecision here"
+            )]
+            self.tickspeed
+                .total_resource_multiplier(self.antimatter_galaxies as f64),
+            self.dimboosts,
+            self.sacrifice_state,
+        );
+
+        let first_dim_count = self.antimatter_dimensions.accumulated_qtys[0];
+
+        first_dim_count * mult
+    }
 }
 
 impl Default for GameState {
@@ -127,4 +176,89 @@ pub struct SacrificeState {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TickspeedState {
     pub bought_amount: u64,
+}
+
+/// State for the UI thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UiState {
+    pub current_tab: TabState,
+}
+
+impl UiState {
+    pub const DEFAULT: Self = Self {
+        current_tab: TabState::DEFAULT,
+    };
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// The currently-displayed tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, EnumCount)]
+pub enum TabState {
+    Dimensions,
+    About,
+}
+
+impl TabState {
+    pub const DEFAULT: Self = Self::Dimensions;
+
+    pub const fn into_tab_idx(self) -> usize {
+        match self {
+            Self::Dimensions => 0,
+            Self::About => 1,
+        }
+    }
+
+    /// Get the next tab in order from the current one, wrapping around.
+    pub const fn next_tab(self) -> Self {
+        match self {
+            Self::Dimensions => Self::About,
+            Self::About => Self::Dimensions,
+        }
+    }
+
+    /// Get the previous tab in order from the current one, wrapping around.
+    pub const fn prev_tab(self) -> Self {
+        match self {
+            Self::About => Self::Dimensions,
+            Self::Dimensions => Self::About,
+        }
+    }
+}
+
+impl Default for TabState {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn test_circular_tab_state() {
+        let mut state = TabState::DEFAULT;
+
+        let mut states = HashSet::new();
+
+        for _ in 0..<TabState as strum::EnumCount>::COUNT {
+            states.insert(state);
+
+            let next = state.next_tab();
+
+            assert_eq!(next.prev_tab(), state);
+            assert_ne!(next, state);
+
+            state = next;
+        }
+
+        assert_eq!(states.len(), <TabState as strum::EnumCount>::COUNT);
+    }
 }
