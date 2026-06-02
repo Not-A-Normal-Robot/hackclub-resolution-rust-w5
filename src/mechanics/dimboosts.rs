@@ -7,6 +7,9 @@ use crate::consts::DIMENSION_COUNT;
 /// The amount of unlocked Antimatter Dimensions without dimboosts.
 pub const MINIMUM_UNLOCKED_DIMS: usize = 4;
 
+/// Gets the multiplier strength of each dimboost.
+pub const BOOST_MULTIPLIER: f64 = 2.0;
+
 /// Gets the rank of the highest-rank Antimatter Dimension you can buy with a certain
 /// amount of dimboosts.
 ///
@@ -16,6 +19,20 @@ pub fn get_ad_unlock_limit(dimboosts: u64) -> NonZeroUsize {
     let dimboosts = usize::try_from(dimboosts).unwrap_or(usize::MAX);
     let limit = (dimboosts.saturating_add(MINIMUM_UNLOCKED_DIMS)).min(DIMENSION_COUNT);
     unsafe { NonZeroUsize::new(limit).unwrap_unchecked() }
+}
+
+/// Gets the dimboost multiplier for a certain rank of Antimatter Dimension.
+///
+/// Dimboost 1 multiplies dimension 1 by [`BOOST_MULTIPLIER`].\
+/// Dimboost 2 multiplies dimension 1 and 2 by that same amount.\
+/// Dimboost 3: dims 1 through 3.
+/// etc.
+#[must_use]
+pub fn get_boost(dimboosts: u64, rank: usize) -> f64 {
+    let exp = dimboosts.saturating_sub(rank as u64);
+    let exp = i32::try_from(exp).unwrap_or(i32::MAX);
+
+    BOOST_MULTIPLIER.powi(exp)
 }
 
 #[cfg(test)]

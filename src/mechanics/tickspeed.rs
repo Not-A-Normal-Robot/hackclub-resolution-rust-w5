@@ -55,7 +55,7 @@ impl TickspeedState {
 
         let cost = self.cost();
 
-        if (cost > *antimatter) {
+        if cost > *antimatter {
             return;
         }
 
@@ -79,6 +79,31 @@ impl TickspeedState {
             *antimatter -= cost;
             self.bought_amount += 1;
         }
+    }
+
+    /// Gets the total simulated tick interval.
+    #[must_use]
+    pub fn total_interval_multiplier(self, galaxy_qty: f64) -> f64 {
+        let interval_mult = get_tickspeed_interval_multiplier(galaxy_qty);
+
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "we don't care too much about imprecision here"
+        )]
+        interval_mult.powf((self.bought_amount) as f64)
+    }
+
+    /// Gets the resource multiplier that comes as a result of Tickspeed
+    /// upgrades.
+    #[must_use]
+    pub fn total_resource_multiplier(self, galaxy_qty: f64) -> f64 {
+        let interval_mult = get_tickspeed_interval_multiplier(galaxy_qty);
+
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "we don't care too much about imprecision here"
+        )]
+        interval_mult.powf(-(self.bought_amount as f64))
     }
 }
 

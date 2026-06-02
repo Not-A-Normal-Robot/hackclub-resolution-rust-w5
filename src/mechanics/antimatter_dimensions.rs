@@ -4,7 +4,7 @@ use std::num::NonZeroUsize;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{consts::DIMENSION_COUNT, mechanics::dimboosts};
+use crate::{consts::DIMENSION_COUNT, mechanics::dimboosts, state::SacrificeState};
 
 /// Represents the state of the antimatter dimensions.
 ///
@@ -197,5 +197,36 @@ impl AntimatterDimensions {
             // Now, it's guaranteed to be 10-aligned.
             while self.buy_multiple_inner(rank, antimatter, 10) {}
         }
+    }
+
+    /// Gets the current multiplier of the Antimatter Dimensions of
+    /// a certain rank.
+    #[must_use]
+    pub fn get_multiplier(
+        &self,
+        rank: usize,
+        tickspeed_mult: f64,
+        dimboosts: u64,
+        sacrifice: SacrificeState,
+    ) -> f64 {
+        /// The multiplier to apply to a certain rank of Antimatter
+        /// Dimensions for every ten bought dimensions.
+        const BUY_TEN_MULT: f64 = 2.0;
+
+        let bought = self.bought_qtys[rank];
+
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "we don't care too much about imprecision here"
+        )]
+        let mut mult = tickspeed_mult
+            * (BUY_TEN_MULT * (bought / 10) as f64)
+            * dimboosts::get_boost(dimboosts, rank);
+
+        if rank == DIMENSION_COUNT - 1 {
+            mult *= sacrifice.get_multiplier();
+        }
+
+        mult
     }
 }

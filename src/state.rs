@@ -83,15 +83,15 @@ impl Default for AppState {
 /// The saveable game state and statistics.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GameState {
-    antimatter: f64,
-    antimatter_dimensions: AntimatterDimensions,
+    pub antimatter: f64,
+    pub antimatter_dimensions: AntimatterDimensions,
     #[doc(alias = "dimshift")]
     #[doc(alias = "dimension boost")]
     #[doc(alias = "dimension shift")]
-    dimboosts: u64,
-    antimatter_galaxies: u64,
-    sacrifice_state: SacrificeState,
-    tickspeed: TickspeedState,
+    pub dimboosts: u64,
+    pub antimatter_galaxies: u64,
+    pub sacrifice_state: SacrificeState,
+    pub tickspeed: TickspeedState,
 }
 
 impl GameState {

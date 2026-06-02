@@ -7,6 +7,7 @@ use std::{
 
 use crate::{
     AppStateWrapper,
+    consts::DIMENSION_COUNT,
     events::GameEvent,
     state::{AppState, GameState, SaverJH},
 };
@@ -71,7 +72,8 @@ fn tick(state_wrapper: &mut AppStateWrapper, _dt: Duration) -> ControlFlow<()> {
             saver_thread,
             last_save_result,
         } => {
-            tick_in_game(game_state, last_save, saver_thread, last_save_result);
+            tick_in_game(game_state);
+            autosave_if_needed(game_state, last_save, saver_thread, last_save_result);
         }
         AppState::LoadFailed(..) | AppState::Exiting => (),
     });
@@ -91,15 +93,33 @@ fn tick_load() -> AppState {
     }
 }
 
-fn tick_in_game(
-    game_state: &mut GameState,
-    last_save: &mut Instant,
-    saver_thread: &mut Option<SaverJH>,
-    last_save_result: &mut io::Result<()>,
-) {
-    // TODO: use game_state
+fn tick_in_game(game_state: &mut GameState) {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "we don't care too much about imprecision"
+    )]
+    let tickspeed_mult = game_state
+        .tickspeed
+        .total_resource_multiplier(game_state.antimatter_galaxies as f64);
 
-    autosave_if_needed(game_state, last_save, saver_thread, last_save_result);
+    let ads = &mut game_state.antimatter_dimensions;
+    for i in 0..DIMENSION_COUNT {
+        let mult = ads.get_multiplier(
+            i,
+            tickspeed_mult,
+            game_state.dimboosts,
+            game_state.sacrifice_state,
+        );
+        let amount = ads.accumulated_qtys[i];
+
+        let generated = amount * mult;
+
+        if i == 0 {
+            game_state.antimatter += generated;
+        } else {
+            ads.accumulated_qtys[i - 1] += generated;
+        }
+    }
 }
 
 fn autosave_if_needed(

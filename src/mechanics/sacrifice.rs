@@ -39,5 +39,5 @@ impl SacrificeState {
 pub fn is_unlocked(dimboosts: u64) -> bool {
     const MINIMUM_DIMBOOSTS: usize = DIMENSION_COUNT - MINIMUM_UNLOCKED_DIMS;
 
-    dimboosts >= MINIMUM_DIMBOOSTS as u64
+    dimboosts > MINIMUM_DIMBOOSTS as u64
 }
