@@ -33,8 +33,8 @@ pub fn get_tickspeed_resource_multiplier(galaxy_qty: f64) -> f64 {
 /// # Parameters
 /// `bought_ad_2`: The amount of bought 2nd Antimatter Dimensions.
 #[must_use]
-pub fn is_unlocked(bought_ad_2: f64) -> bool {
-    bought_ad_2 > 0.0
+pub fn is_unlocked(bought_ad_2: u64) -> bool {
+    bought_ad_2 > 0
 }
 
 impl TickspeedState {
@@ -48,7 +48,7 @@ impl TickspeedState {
     }
 
     /// Attempts to buy one tickspeed upgrade if possible.
-    pub fn buy_one(&mut self, bought_ad_2: f64, antimatter: &mut f64) {
+    pub fn buy_one(&mut self, bought_ad_2: u64, antimatter: &mut f64) {
         if !is_unlocked(bought_ad_2) {
             return;
         }
@@ -64,7 +64,7 @@ impl TickspeedState {
     }
 
     /// Buys as many tickspeed upgrades as possible.
-    pub fn buy_max(&mut self, bought_ad_2: f64, antimatter: &mut f64) {
+    pub fn buy_max(&mut self, bought_ad_2: u64, antimatter: &mut f64) {
         if !is_unlocked(bought_ad_2) {
             return;
         }

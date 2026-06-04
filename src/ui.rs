@@ -1,10 +1,13 @@
+use crate::consts;
+use crate::mechanics::{sacrifice, tickspeed};
+use crate::notation::display_number;
 use crate::state::{AppState, SaveStatus, TabState, UiState};
 use crate::{events::GameEvent, state::GameState};
 use core::{ops::ControlFlow, time::Duration};
-use ratatui::layout::{Margin, Rect};
+use ratatui::layout::{HorizontalAlignment, Margin, Rect};
 use ratatui::style::Stylize;
-use ratatui::text::Line;
-use ratatui::widgets::{Paragraph, Tabs};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Cell, Paragraph, Row, ScrollbarState, Table, Tabs};
 use ratatui::{
     Frame, Terminal,
     backend::CrosstermBackend,
@@ -56,7 +59,7 @@ fn render_loop<W: Write>(
     let mut ui_state = UiState::DEFAULT;
 
     loop {
-        terminal.draw(|f| render(f, state_rx, &ui_state))?;
+        terminal.draw(|f| render(f, state_rx, &mut ui_state))?;
 
         if handle_events(state_rx, event_tx)?.is_break() {
             return Ok(());
@@ -69,7 +72,7 @@ fn render_loop<W: Write>(
     }
 }
 
-fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>, ui_state: &UiState) {
+fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>, ui_state: &mut UiState) {
     let state = state_rx.borrow();
     match &*state {
         AppState::Loading => {
@@ -120,7 +123,7 @@ fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>, ui_state: &Ui
 fn render_game(
     frame: &mut Frame,
     game_state: &GameState,
-    ui_state: &UiState,
+    ui_state: &mut UiState,
     save_status: &SaveStatus,
 ) {
     let tab = Tabs::new(["Dimensions", "About"])
@@ -129,7 +132,11 @@ fn render_game(
 
     let outer_layout = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Min(1), Constraint::Fill(1), Constraint::Min(1)])
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Fill(1),
+            Constraint::Length(1),
+        ])
         .split(frame.area());
 
     let [tab_rect, main_rect, footer_rect] = [outer_layout[0], outer_layout[1], outer_layout[2]];
@@ -137,7 +144,9 @@ fn render_game(
     frame.render_widget(tab, tab_rect);
 
     match ui_state.current_tab {
-        TabState::Dimensions => render_game_dimensions(frame, game_state, main_rect),
+        TabState::Dimensions => {
+            render_game_dimensions(frame, game_state, main_rect, &mut ui_state.scroll_state)
+        }
         TabState::About => render_game_about(frame, main_rect),
     }
 
@@ -148,27 +157,409 @@ fn render_game(
     frame.render_widget(save_line, footer_rect);
 }
 
-fn render_game_dimensions(frame: &mut Frame, game_state: &GameState, mut rect: Rect) {
+fn render_game_dimensions(
+    frame: &mut Frame,
+    game_state: &GameState,
+    mut rect: Rect,
+    scroll_state: &mut ScrollbarState,
+) {
     rect.y = rect.y.saturating_add(1);
     rect.height = rect.height.saturating_sub(1);
 
     let layout = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            // Padding
-            Constraint::Length(1),
             // AM
-            Constraint::Min(1),
-            // AM/s
-            Constraint::Min(1),
+            Constraint::Length(4),
             // Padding
             Constraint::Length(1),
-            // Sacrifice
-            Constraint::Min(1),
+            // Tickspeed & Sacrifice
+            if tickspeed::is_unlocked(game_state.antimatter_dimensions.bought_qtys[1])
+                || sacrifice::is_unlocked(game_state.dimboosts)
+            {
+                Constraint::Length(6)
+            } else {
+                Constraint::Length(0)
+            },
+            // Max All hint
+            Constraint::Length(1),
+            // Antimatter Dimensions
+            Constraint::Length(
+                #[expect(clippy::cast_possible_truncation, reason = "max_unlocked is at most 8")]
+                {
+                    game_state
+                        .antimatter_dimensions
+                        .max_unlocked(game_state.dimboosts)
+                        .get() as u16
+                        * 2
+                },
+            ),
             // Padding
             Constraint::Length(1),
-            Constraint::Min(2),
-        ]);
+            // Dimboosts & A.Galaxies
+            Constraint::Min(14),
+        ])
+        .split(rect);
+
+    let [
+        antimatter_rect,
+        _,
+        ts_and_sac_rect,
+        max_all_hint,
+        dims_rect,
+        _,
+        db_and_ag_rect,
+    ] = *layout
+    else {
+        unreachable!();
+    };
+
+    draw_antimatter(frame, game_state, antimatter_rect);
+    draw_tickspeed_and_sac(frame, game_state, ts_and_sac_rect);
+
+    frame.render_widget(Line::raw("Max All [M]").right_aligned(), max_all_hint);
+
+    let table = Table::new(
+        dimension_rows(game_state),
+        [
+            Constraint::Ratio(4, 10),
+            Constraint::Ratio(2, 10),
+            Constraint::Ratio(4, 10),
+        ],
+    );
+    frame.render_widget(table, dims_rect);
+
+    draw_db_and_ag(frame, game_state, db_and_ag_rect);
+}
+
+fn draw_antimatter(frame: &mut Frame, game_state: &GameState, antimatter_rect: Rect) {
+    let block = Block::bordered().title("Antimatter");
+    let block_layout = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Min(1)])
+        .split(block.inner(antimatter_rect));
+
+    let am = Line::default().spans([
+        Span {
+            style: Style::default(),
+            content: "You have ".into(),
+        },
+        Span {
+            style: Style::default().light_red(),
+            content: display_number(game_state.antimatter),
+        },
+        Span {
+            style: Style::default(),
+            content: " antimatter".into(),
+        },
+    ]);
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "we don't care too much about imprecision here"
+    )]
+    let am_rate = game_state.antimatter_dimensions.accumulated_qtys[0]
+        * game_state.antimatter_dimensions.get_multiplier(
+            0,
+            game_state
+                .tickspeed
+                .total_resource_multiplier(game_state.antimatter_galaxies as f64),
+            game_state.dimboosts,
+            game_state.sacrifice_state,
+        );
+
+    let am_rate = Line::default().spans([
+        Span {
+            style: Style::default(),
+            content: "You are getting ".into(),
+        },
+        Span {
+            style: Style::default().light_red(),
+            content: display_number(am_rate),
+        },
+        Span {
+            style: Style::default(),
+            content: " antimatter per second".into(),
+        },
+    ]);
+
+    frame.render_widget(block, antimatter_rect);
+    frame.render_widget(am, block_layout[0]);
+    frame.render_widget(am_rate, block_layout[1]);
+}
+
+fn draw_tickspeed_and_sac(frame: &mut Frame, game_state: &GameState, ts_and_sac_rect: Rect) {
+    if ts_and_sac_rect.is_empty() {
+        return;
+    }
+
+    let tickspeed_unlocked =
+        tickspeed::is_unlocked(game_state.antimatter_dimensions.bought_qtys[1]);
+    let sacrifice_unlocked = sacrifice::is_unlocked(game_state.dimboosts);
+
+    let layout = Layout::horizontal(
+        tickspeed_unlocked
+            .then_some(Constraint::Fill(1))
+            .into_iter()
+            .chain(sacrifice_unlocked.then_some(Constraint::Fill(1))),
+    );
+    let layout = layout.split(ts_and_sac_rect);
+
+    if tickspeed_unlocked {
+        let ts_rect = layout[0];
+
+        draw_tickspeed(frame, game_state, ts_rect);
+    }
+
+    if sacrifice_unlocked {
+        let sac_rect = layout[usize::from(tickspeed_unlocked)];
+
+        draw_sacrifice(frame, game_state, sac_rect);
+    }
+}
+
+fn draw_tickspeed(frame: &mut Frame, game_state: &GameState, rect: Rect) {
+    let block = Block::bordered().title("Tickspeed");
+
+    let inner_rect = block.inner(rect);
+    let layout = Layout::vertical([Constraint::Length(1); 4]).split(inner_rect);
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "we don't care too much about imprecision here"
+    )]
+    let strength =
+        tickspeed::get_tickspeed_resource_multiplier(game_state.antimatter_galaxies as f64);
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "we don't care too much about imprecision here"
+    )]
+    let total_mult = game_state
+        .tickspeed
+        .total_resource_multiplier(game_state.antimatter_galaxies as f64);
+
+    let cost = game_state.tickspeed.cost();
+
+    let strength = Line {
+        spans: vec![
+            Span {
+                content: "Strength: ".into(),
+                style: Style::default(),
+            },
+            Span {
+                content: display_number(strength),
+                style: Style::default().bold(),
+            },
+        ],
+        ..Default::default()
+    };
+
+    let total_mult = Line {
+        spans: vec![
+            Span {
+                content: "Total Mult: ".into(),
+                style: Style::default(),
+            },
+            Span {
+                content: display_number(total_mult),
+                style: Style::default().bold(),
+            },
+        ],
+        ..Default::default()
+    };
+
+    let buyable = game_state.antimatter >= cost;
+
+    let buy_one = Line {
+        spans: vec![
+            Span {
+                content: "Buy 1 [Shift+T]: ".into(),
+                style: if buyable {
+                    Style::default().green()
+                } else {
+                    Style::default()
+                },
+            },
+            Span {
+                content: display_number(cost),
+                style: if buyable {
+                    Style::default().green().bold()
+                } else {
+                    Style::default().bold()
+                },
+            },
+            Span {
+                content: " AM".into(),
+                style: if buyable {
+                    Style::default().green()
+                } else {
+                    Style::default()
+                },
+            },
+        ],
+        ..Default::default()
+    };
+
+    let buy_max = Line::styled(
+        "Buy Max [T]",
+        if buyable {
+            Style::default().green()
+        } else {
+            Style::default()
+        },
+    );
+
+    frame.render_widget(block, rect);
+
+    for (idx, line) in [strength, total_mult, buy_one, buy_max]
+        .into_iter()
+        .enumerate()
+    {
+        frame.render_widget(line, layout[idx]);
+    }
+}
+
+fn draw_sacrifice(frame: &mut Frame, _game_state: &GameState, rect: Rect) {
+    // TODO
+    frame.render_widget("TODO: sac", rect);
+}
+
+fn dimension_rows(game_state: &GameState) -> impl Iterator<Item = Row<'static>> {
+    let max_unlocked = game_state
+        .antimatter_dimensions
+        .max_unlocked(game_state.dimboosts)
+        .get();
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "we don't care too much about imprecision here"
+    )]
+    let tickspeed_mult = game_state
+        .tickspeed
+        .total_resource_multiplier(game_state.antimatter_galaxies as f64);
+
+    (0..=max_unlocked).map(move |rank| {
+        let name = Line::raw(consts::ANTIMATTER_DIMENSION_NAMES[rank]);
+        let multiplier = game_state.antimatter_dimensions.get_multiplier(
+            rank,
+            tickspeed_mult,
+            game_state.dimboosts,
+            game_state.sacrifice_state,
+        );
+        let multiplier = Line::raw(format!(" ...x{}", display_number(multiplier)));
+
+        let left = Cell::new(Text {
+            lines: vec![name, multiplier],
+            ..Default::default()
+        });
+
+        let acc = game_state.antimatter_dimensions.accumulated_qtys[rank];
+        let acc = display_number(acc);
+        let bought = game_state.antimatter_dimensions.bought_qtys[rank];
+
+        let mid = Cell::new(Text {
+            lines: vec![Line::raw(acc), Line::raw(format!("({bought} bought)"))],
+            ..Default::default()
+        });
+
+        let cost = game_state.antimatter_dimensions.cost(rank);
+        #[expect(clippy::cast_sign_loss, reason = "we don't want negatives")]
+        #[expect(clippy::cast_possible_truncation, reason = "we already clamped it")]
+        let amt_buyable = (game_state.antimatter / cost).clamp(0.0, 10.0).floor() as u8;
+
+        let buy_hint = format!(
+            "[{idx}]: Buy {} (shift+{idx} for 1)",
+            amt_buyable.max(1),
+            idx = rank + 1
+        );
+        let cost = format!(
+            "Cost: {} ({}) AM",
+            display_number(cost * f64::from(amt_buyable.max(1))),
+            display_number(cost)
+        );
+
+        let right = Cell::new(Text {
+            lines: vec![Line::raw(buy_hint), Line::raw(cost)],
+            alignment: Some(HorizontalAlignment::Right),
+            style: if amt_buyable == 0 {
+                Style::default().dim().crossed_out()
+            } else {
+                Style::default().light_green().not_dim()
+            },
+        });
+
+        let row = Row::new([left, mid, right]).height(2);
+
+        if rank.is_multiple_of(2) {
+            row.on_black()
+        } else {
+            row.light_red()
+        }
+    })
+}
+
+/// Draws dimboosts and antimatter galaxies
+fn draw_db_and_ag(frame: &mut Frame, game_state: &GameState, rect: Rect) {
+    let layout = Layout::vertical([Constraint::Fill(1); 2]).split(rect);
+
+    let [db_rect, ag_rect] = *layout else {
+        unreachable!()
+    };
+
+    draw_dimboosts(frame, game_state, db_rect);
+    draw_antimatter_galaxies(frame, game_state, ag_rect);
+}
+
+fn draw_dimboosts(frame: &mut Frame, game_state: &GameState, rect: Rect) {
+    let block = Block::bordered().title("Dimension Boost [D]");
+    let block_inner_rect = block.inner(rect);
+
+    let layout = Layout::vertical([
+        // Purchase count
+        Constraint::Length(1),
+        // Requirement
+        Constraint::Length(1),
+        // Effect
+        Constraint::Fill(1),
+    ])
+    .split(block_inner_rect);
+
+    let [purchases_rect, reqs_rect, effect_rect] = *layout else {
+        unreachable!();
+    };
+
+    let purchases = format!("{} purchased", game_state.dimboosts);
+
+    frame.render_widget(block, rect);
+    // TODO
+    frame.render_widget("TODO: Draw dimboost stuff", block_inner_rect);
+}
+
+fn draw_antimatter_galaxies(frame: &mut Frame, game_state: &GameState, rect: Rect) {
+    // TODO
+    let block = Block::bordered().title("Antimatter Galaxies [G]");
+    let block_inner_rect = block.inner(rect);
+
+    let layout = Layout::vertical([
+        // Purchase count
+        Constraint::Length(1),
+        // Requirement
+        Constraint::Length(1),
+        // Effect
+        Constraint::Fill(1),
+    ])
+    .split(block_inner_rect);
+
+    let [purchases_rect, reqs_rect, effect_rect] = *layout else {
+        unreachable!();
+    };
+
+    let purchases = format!("{} purchased", game_state.antimatter_galaxies);
+
+    frame.render_widget(block, rect);
+    // TODO
+    frame.render_widget("TODO: Draw A. Galaxy stuff", block_inner_rect);
 }
 
 fn render_game_about(frame: &mut Frame, rect: Rect) {

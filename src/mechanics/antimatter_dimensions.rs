@@ -25,7 +25,7 @@ impl AntimatterDimensions {
     };
 
     /// The base prices for each antimatter dimension.
-    pub const BASE_PRICES: [f64; DIMENSION_COUNT] = [1e2, 1e3, 1e4, 1e6, 1e9, 1e13, 1e18, 1e24];
+    pub const BASE_PRICES: [f64; DIMENSION_COUNT] = [1e1, 1e2, 1e4, 1e6, 1e9, 1e13, 1e18, 1e24];
     /// How much the prices multiply by every 10 dimension purchases.
     pub const PRICE_SCALING: [f64; DIMENSION_COUNT] = [1e3, 1e4, 1e5, 1e6, 1e8, 1e10, 1e12, 1e15];
 
