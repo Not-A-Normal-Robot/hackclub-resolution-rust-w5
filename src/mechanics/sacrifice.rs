@@ -41,3 +41,11 @@ pub fn is_unlocked(dimboosts: u64) -> bool {
 
     dimboosts > MINIMUM_DIMBOOSTS as u64
 }
+
+/// Gets whether or not the player should be able to sacrifice right now.
+///
+/// Does not check whether or not sacrifice is unlocked.
+#[must_use]
+pub fn can_sacrifice(eighth_dims: usize) -> bool {
+    eighth_dims > 0
+}

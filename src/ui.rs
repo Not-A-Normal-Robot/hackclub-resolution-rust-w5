@@ -1,5 +1,5 @@
-use crate::consts;
-use crate::mechanics::{sacrifice, tickspeed};
+use crate::consts::{self, ANTIMATTER_DIMENSION_NAMES, ENDING_TEXT};
+use crate::mechanics::{antimatter_galaxies, dimboosts, sacrifice, tickspeed};
 use crate::notation::display_number;
 use crate::state::{AppState, SaveStatus, TabState, UiState};
 use crate::{events::GameEvent, state::GameState};
@@ -36,7 +36,6 @@ pub fn ui_thread(
     let backend = CrosstermBackend::new(BufWriter::new(std::io::stderr()));
     let mut terminal = Terminal::new(backend)?;
 
-    // TODO: run app
     let res = render_loop(&mut terminal, state_rx, event_tx);
 
     disable_raw_mode()?;
@@ -106,7 +105,6 @@ fn render(frame: &mut Frame, state_rx: &watch::Receiver<AppState>, ui_state: &mu
             game_state,
             save_status,
         } => {
-            // TODO: Actually render game
             render_game(frame, game_state, ui_state, save_status);
         }
         AppState::Exiting => {
@@ -145,7 +143,7 @@ fn render_game(
 
     match ui_state.current_tab {
         TabState::Dimensions => {
-            render_game_dimensions(frame, game_state, main_rect, &mut ui_state.scroll_state)
+            render_game_dimensions(frame, game_state, main_rect, &mut ui_state.scroll_state);
         }
         TabState::About => render_game_about(frame, main_rect),
     }
@@ -163,6 +161,13 @@ fn render_game_dimensions(
     mut rect: Rect,
     scroll_state: &mut ScrollbarState,
 ) {
+    if game_state.antimatter.is_infinite() {
+        let paragraph = Paragraph::new(ENDING_TEXT);
+
+        frame.render_widget(paragraph, rect);
+        return;
+    }
+
     rect.y = rect.y.saturating_add(1);
     rect.height = rect.height.saturating_sub(1);
 
@@ -420,9 +425,51 @@ fn draw_tickspeed(frame: &mut Frame, game_state: &GameState, rect: Rect) {
     }
 }
 
-fn draw_sacrifice(frame: &mut Frame, _game_state: &GameState, rect: Rect) {
-    // TODO
-    frame.render_widget("TODO: sac", rect);
+fn draw_sacrifice(frame: &mut Frame, game_state: &GameState, rect: Rect) {
+    let block = Block::bordered().title("Dimensional Sacrifice [S]");
+    let layout =
+        Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).split(block.inner(rect));
+
+    let [cur_effect_rect, desc_rect] = *layout else {
+        unreachable!()
+    };
+
+    let cur_effect = format!(
+        "Current mult. on {ad8}: ×{cur_mult}",
+        ad8 = ANTIMATTER_DIMENSION_NAMES.last().unwrap(),
+        cur_mult = display_number(game_state.sacrifice_state.get_multiplier())
+    );
+
+    let any_ad8_bought = *game_state.antimatter_dimensions.bought_qtys.last().unwrap() > 0;
+
+    let description = if any_ad8_bought {
+        let mult = game_state
+            .sacrifice_state
+            .relative_multiplier(game_state.antimatter_dimensions.accumulated_qtys[0]);
+
+        format!(
+            "Sacrifice pre-{ad8}s for a ×{mult} boost to {ad8}s",
+            mult = display_number(mult),
+            ad8 = ANTIMATTER_DIMENSION_NAMES.last().unwrap(),
+        )
+    } else {
+        format!(
+            "Sacrifice disabled: no {}s",
+            ANTIMATTER_DIMENSION_NAMES.last().unwrap(),
+        )
+    };
+
+    let description = Paragraph::new(description);
+
+    let description = if any_ad8_bought {
+        description.style(Style::default().green())
+    } else {
+        description.style(Style::default().red())
+    };
+
+    frame.render_widget(block, rect);
+    frame.render_widget(cur_effect, cur_effect_rect);
+    frame.render_widget(description, desc_rect);
 }
 
 fn dimension_rows(game_state: &GameState) -> impl Iterator<Item = Row<'static>> {
@@ -520,46 +567,88 @@ fn draw_dimboosts(frame: &mut Frame, game_state: &GameState, rect: Rect) {
         Constraint::Length(1),
         // Requirement
         Constraint::Length(1),
-        // Effect
+        // Reward
         Constraint::Fill(1),
     ])
     .split(block_inner_rect);
 
-    let [purchases_rect, reqs_rect, effect_rect] = *layout else {
+    let [purchases_rect, cost_rect, reward_rect] = *layout else {
         unreachable!();
     };
 
     let purchases = format!("{} purchased", game_state.dimboosts);
 
+    let (cost_rank, cost_qty) = dimboosts::cost(game_state.dimboosts);
+    let buyable = game_state.antimatter_dimensions.bought_qtys[cost_rank] >= cost_qty;
+
+    let cost = format!(
+        "Requires {cost_qty} {}",
+        ANTIMATTER_DIMENSION_NAMES[cost_rank]
+    );
+    let cost = if buyable {
+        Span::styled(cost, Style::default().green())
+    } else {
+        Span::raw(cost)
+    };
+
+    let reward = dimboosts::get_next_reward(game_state.dimboosts);
+    let reward = Paragraph::new(format!("{reward}"));
+
     frame.render_widget(block, rect);
-    // TODO
-    frame.render_widget("TODO: Draw dimboost stuff", block_inner_rect);
+    frame.render_widget(purchases, purchases_rect);
+    frame.render_widget(cost, cost_rect);
+    frame.render_widget(reward, reward_rect);
 }
 
 fn draw_antimatter_galaxies(frame: &mut Frame, game_state: &GameState, rect: Rect) {
-    // TODO
     let block = Block::bordered().title("Antimatter Galaxies [G]");
     let block_inner_rect = block.inner(rect);
 
     let layout = Layout::vertical([
         // Purchase count
         Constraint::Length(1),
-        // Requirement
+        // Cost
         Constraint::Length(1),
-        // Effect
+        // Reward
         Constraint::Fill(1),
     ])
     .split(block_inner_rect);
 
-    let [purchases_rect, reqs_rect, effect_rect] = *layout else {
+    let [purchases_rect, cost_rect, reward_rect] = *layout else {
         unreachable!();
     };
 
     let purchases = format!("{} purchased", game_state.antimatter_galaxies);
 
+    let cost = antimatter_galaxies::cost(game_state.antimatter_galaxies);
+    let buyable = game_state
+        .antimatter_dimensions
+        .bought_qtys
+        .last()
+        .copied()
+        .unwrap()
+        >= cost;
+
+    let cost = format!(
+        "Requires {cost} {}",
+        ANTIMATTER_DIMENSION_NAMES.last().unwrap()
+    );
+
+    let cost = if buyable {
+        Span::styled(cost, Style::default().green())
+    } else {
+        Span::raw(cost)
+    };
+
+    let reward = Paragraph::new(
+        "Reset your dimensions and Dimension Boosts to increase the power of Tickspeed upgrades",
+    );
+
     frame.render_widget(block, rect);
-    // TODO
-    frame.render_widget("TODO: Draw A. Galaxy stuff", block_inner_rect);
+
+    frame.render_widget(purchases, purchases_rect);
+    frame.render_widget(cost, cost_rect);
+    frame.render_widget(reward, reward_rect);
 }
 
 fn render_game_about(frame: &mut Frame, rect: Rect) {

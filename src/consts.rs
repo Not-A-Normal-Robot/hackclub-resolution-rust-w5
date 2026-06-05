@@ -3,7 +3,7 @@ use std::num::NonZeroUsize;
 pub const DIMENSION_COUNT: usize = 8;
 pub const DIMENSION_COUNT_NZ: NonZeroUsize = NonZeroUsize::new(DIMENSION_COUNT).unwrap();
 
-pub const ANTIMATTER_DIMENSION_NAMES: [&str; DIMENSION_COUNT] = [
+pub static ANTIMATTER_DIMENSION_NAMES: [&str; DIMENSION_COUNT] = [
     "1st Antimatter Dimension",
     "2nd Antimatter Dimension",
     "3rd Antimatter Dimension",
@@ -13,3 +13,11 @@ pub const ANTIMATTER_DIMENSION_NAMES: [&str; DIMENSION_COUNT] = [
     "7th Antimatter Dimension",
     "8th Antimatter Dimension",
 ];
+
+pub static ENDING_TEXT: &str = "The world has collapsed due to excess antimatter. (Infinity reached)\n\
+\n\
+This is the end of this port of the game! The full game features a lot of content beyond this point.\n\
+Visit <https://ivark.github.io/AntimatterDimensions/> for the full game.\n\
+Thanks for playing!\n\
+\n\
+Made by NOT_A_ROBOT";
