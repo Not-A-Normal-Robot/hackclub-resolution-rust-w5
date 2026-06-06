@@ -1,6 +1,6 @@
 use crate::consts::{
     self, ANTIMATTER_DIMENSION_NAMES, ANTIMATTER_DIMENSIONS_BUY_KEYMAP, DIMENSION_COUNT,
-    ENDING_TEXT,
+    ENDING_TEXT, MINIMUM_TERMINAL_SIZE,
 };
 use crate::mechanics::{antimatter_galaxies, dimboosts, sacrifice, tickspeed};
 use crate::notation::display_number;
@@ -147,7 +147,7 @@ fn render_game(
 
     match ui_state.current_tab {
         TabState::Dimensions => {
-            render_game_dimensions(frame, game_state, main_rect, &mut ui_state.scroll_state);
+            render_game_dimensions(frame, game_state, main_rect);
         }
         TabState::About => render_game_about(frame, main_rect),
     }
@@ -157,14 +157,35 @@ fn render_game(
     frame.render_widget(save_line, footer_rect);
 }
 
-fn render_game_dimensions(
-    frame: &mut Frame,
-    game_state: &GameState,
-    mut rect: Rect,
-    scroll_state: &mut ScrollbarState,
-) {
+fn render_game_dimensions(frame: &mut Frame, game_state: &GameState, mut rect: Rect) {
     if game_state.antimatter.is_infinite() {
         let paragraph = Paragraph::new(ENDING_TEXT);
+
+        frame.render_widget(paragraph, rect);
+        return;
+    }
+
+    if frame.area().width < MINIMUM_TERMINAL_SIZE.0 {
+        let paragraph = Paragraph::new(format!(
+            "Window too small\n\
+            Current width: {}\n\
+            Minimum width: {}",
+            frame.area().width,
+            MINIMUM_TERMINAL_SIZE.0
+        ));
+
+        frame.render_widget(paragraph, rect);
+        return;
+    }
+
+    if frame.area().height < MINIMUM_TERMINAL_SIZE.1 {
+        let paragraph = Paragraph::new(format!(
+            "Window too small\n\
+            Current height: {}\n\
+            Minimum height: {}",
+            frame.area().height,
+            MINIMUM_TERMINAL_SIZE.1
+        ));
 
         frame.render_widget(paragraph, rect);
         return;
@@ -514,6 +535,7 @@ fn dimension_rows(game_state: &GameState) -> impl Iterator<Item = Row<'static>> 
         let dist_to_next_ten = (bought + 1).next_multiple_of(10) - bought;
         #[expect(clippy::cast_sign_loss, reason = "we don't want negatives")]
         #[expect(clippy::cast_possible_truncation, reason = "we already clamped it")]
+        #[expect(clippy::cast_precision_loss, reason = "dist_to_next_ten is at most 10")]
         let amt_buyable = (game_state.antimatter / cost)
             .clamp(0.0, dist_to_next_ten as f64)
             .floor() as u8;

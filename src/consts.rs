@@ -25,3 +25,6 @@ Visit <https://ivark.github.io/AntimatterDimensions/> for the full game.\n\
 Thanks for playing!\n\
 \n\
 Made by NOT_A_ROBOT";
+
+/// The minimum size of the terminal in characters.
+pub const MINIMUM_TERMINAL_SIZE: (u16, u16) = (120, 48);

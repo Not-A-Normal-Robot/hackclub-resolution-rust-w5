@@ -152,6 +152,10 @@ fn handle_game_event_inner(game_state: &mut GameState, event: GameEvent) {
 }
 
 fn tick(state_wrapper: &mut AppStateWrapper, dt: Duration) -> ControlFlow<()> {
+    // DEBUG
+    #[cfg(debug_assertions)]
+    let dt = dt * 1000;
+    let debugreminder = ();
     state_wrapper.state.send_modify(|s| match s {
         AppState::Loading => *s = tick_load(),
         AppState::InGame {
