@@ -1,4 +1,5 @@
 /// A logical event/instruction sent by the UI thread and received by the logic thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GameEvent {
     /// Exit the game.
     ExitGame,

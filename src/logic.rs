@@ -9,6 +9,7 @@ use crate::{
     AppStateWrapper,
     consts::DIMENSION_COUNT,
     events::GameEvent,
+    mechanics::{antimatter_galaxies, dimboosts},
     state::{AppState, GameState, SaveStatus},
 };
 
@@ -44,23 +45,110 @@ fn handle_events(state_wrapper: &mut AppStateWrapper) -> ControlFlow<()> {
     // match state.event_rx.try_recv()
     loop {
         match state_wrapper.event_rx.try_recv() {
-            Ok(event) => handle_event(state_wrapper, &event)?,
+            Ok(event) => handle_game_event(state_wrapper, event)?,
             Err(TryRecvError::Empty) => return ControlFlow::Continue(()),
             Err(TryRecvError::Disconnected) => return ControlFlow::Break(()),
         }
     }
 }
 
-fn handle_event(state_wrapper: &mut AppStateWrapper, event: &GameEvent) -> ControlFlow<()> {
-    match event {
-        GameEvent::ExitGame => {
-            state_wrapper.state.send_modify(|s| *s = AppState::Exiting);
-            return ControlFlow::Break(());
-        }
-        _ => todo!(),
+fn handle_game_event(state_wrapper: &mut AppStateWrapper, event: GameEvent) -> ControlFlow<()> {
+    if event == GameEvent::ExitGame {
+        state_wrapper.state.send_modify(|s| *s = AppState::Exiting);
+        return ControlFlow::Break(());
     }
 
+    state_wrapper.state.send_modify(|state| {
+        let AppState::InGame { game_state, .. } = state else {
+            return;
+        };
+
+        handle_game_event_inner(game_state, event);
+    });
+
     ControlFlow::Continue(())
+}
+
+fn handle_game_event_inner(game_state: &mut GameState, event: GameEvent) {
+    match event {
+        GameEvent::ExitGame => (),
+        GameEvent::BuyAntimatterDimension { rank, buy_ten } => {
+            if buy_ten {
+                game_state.antimatter_dimensions.buy_next_ten(
+                    rank,
+                    &mut game_state.antimatter,
+                    game_state.dimboosts,
+                );
+            } else {
+                game_state.antimatter_dimensions.buy_one(
+                    rank,
+                    &mut game_state.antimatter,
+                    game_state.dimboosts,
+                );
+            }
+        }
+        GameEvent::BuyTickspeed { buy_max } => {
+            let bought_ad_2 = game_state.antimatter_dimensions.bought_qtys[1];
+            let antimatter = &mut game_state.antimatter;
+            if buy_max {
+                game_state.tickspeed.buy_max(bought_ad_2, antimatter);
+            } else {
+                game_state.tickspeed.buy_one(bought_ad_2, antimatter);
+            }
+        }
+        GameEvent::MaxAll => {
+            let antimatter = &mut game_state.antimatter;
+            let dimboosts = game_state.dimboosts;
+
+            game_state
+                .antimatter_dimensions
+                .buy_max_all(antimatter, dimboosts);
+
+            let bought_ad_2 = game_state.antimatter_dimensions.bought_qtys[1];
+
+            game_state.tickspeed.buy_max(bought_ad_2, antimatter);
+        }
+        GameEvent::PerformSacrifice => {
+            if game_state.antimatter_dimensions.bought_qtys[DIMENSION_COUNT - 1] == 0 {
+                return;
+            }
+
+            game_state
+                .sacrifice_state
+                .add_to_sacrifice(game_state.antimatter_dimensions.accumulated_qtys[0]);
+
+            for i in 0..DIMENSION_COUNT - 1 {
+                game_state.antimatter_dimensions.accumulated_qtys[i] = 0.0;
+            }
+        }
+        GameEvent::BuyDimensionBoost => {
+            let (cost_rank, cost_amt) = dimboosts::cost(game_state.dimboosts);
+
+            if game_state.antimatter_dimensions.bought_qtys[cost_rank] < cost_amt {
+                return;
+            }
+
+            game_state.dimboosts += 1;
+            game_state.antimatter_dimensions = GameState::STARTING_STATE.antimatter_dimensions;
+            game_state.antimatter = GameState::STARTING_STATE.antimatter;
+            game_state.tickspeed = GameState::STARTING_STATE.tickspeed;
+            game_state.sacrifice_state = GameState::STARTING_STATE.sacrifice_state;
+        }
+        GameEvent::BuyAntimatterGalaxy => {
+            let last_dim_cost = antimatter_galaxies::cost(game_state.antimatter_galaxies);
+
+            if game_state.antimatter_dimensions.bought_qtys[DIMENSION_COUNT - 1] < last_dim_cost {
+                return;
+            }
+
+            game_state.antimatter_galaxies += 1;
+            game_state.dimboosts = GameState::STARTING_STATE.dimboosts;
+            game_state.antimatter_dimensions = GameState::STARTING_STATE.antimatter_dimensions;
+            game_state.antimatter = GameState::STARTING_STATE.antimatter;
+            game_state.tickspeed = GameState::STARTING_STATE.tickspeed;
+            game_state.sacrifice_state = GameState::STARTING_STATE.sacrifice_state;
+        }
+    }
 }
 
 fn tick(state_wrapper: &mut AppStateWrapper, dt: Duration) -> ControlFlow<()> {
