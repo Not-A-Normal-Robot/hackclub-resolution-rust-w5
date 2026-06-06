@@ -1,9 +1,10 @@
-use crate::consts::{self, ANTIMATTER_DIMENSION_NAMES, ENDING_TEXT};
+use crate::consts::{self, ANTIMATTER_DIMENSION_NAMES, ANTIMATTER_DIMENSIONS_KEYMAP, ENDING_TEXT};
 use crate::mechanics::{antimatter_galaxies, dimboosts, sacrifice, tickspeed};
 use crate::notation::display_number;
 use crate::state::{AppState, SaveStatus, TabState, UiState};
 use crate::{events::GameEvent, state::GameState};
 use core::{ops::ControlFlow, time::Duration};
+use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::{HorizontalAlignment, Margin, Rect};
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
@@ -60,7 +61,7 @@ fn render_loop<W: Write>(
     loop {
         terminal.draw(|f| render(f, state_rx, &mut ui_state))?;
 
-        if handle_events(state_rx, event_tx)?.is_break() {
+        if handle_events(state_rx, event_tx, &mut ui_state)?.is_break() {
             return Ok(());
         }
 
@@ -666,11 +667,12 @@ fn render_game_about(frame: &mut Frame, rect: Rect) {
 fn handle_events(
     state_rx: &watch::Receiver<AppState>,
     event_tx: &mpsc::SyncSender<GameEvent>,
+    ui_state: &mut UiState,
 ) -> io::Result<ControlFlow<()>> {
     if event::poll(POLL_DURATION)? {
         let event = event::read()?;
 
-        if handle_event(state_rx, event_tx, &event).is_break() {
+        if handle_event(state_rx, event_tx, ui_state, &event).is_break() {
             return Ok(ControlFlow::Break(()));
         }
     }
@@ -681,22 +683,21 @@ fn handle_events(
 fn handle_event(
     state_rx: &watch::Receiver<AppState>,
     event_tx: &mpsc::SyncSender<GameEvent>,
+    ui_state: &mut UiState,
     event: &Event,
 ) -> ControlFlow<()> {
     let state = state_rx.borrow();
 
     match &*state {
-        AppState::Loading | AppState::LoadFailed(..) => {
-            handle_quit(event_tx, event)?;
-        }
-        AppState::InGame { .. } => todo!(),
+        AppState::Loading | AppState::LoadFailed(..) => handle_loading_event(event_tx, event)?,
+        AppState::InGame { .. } => handle_in_game_event(event_tx, ui_state, event)?,
         AppState::Exiting => (),
     }
 
     ControlFlow::Continue(())
 }
 
-fn handle_quit(event_tx: &mpsc::SyncSender<GameEvent>, event: &Event) -> ControlFlow<()> {
+fn handle_loading_event(event_tx: &mpsc::SyncSender<GameEvent>, event: &Event) -> ControlFlow<()> {
     if let Some(key_ev) = event.as_key_event() {
         let q_pressed = key_ev.code == KeyCode::Char('q');
         let ctrl_c =
@@ -706,6 +707,64 @@ fn handle_quit(event_tx: &mpsc::SyncSender<GameEvent>, event: &Event) -> Control
             let _ = event_tx.try_send(GameEvent::ExitGame);
             return ControlFlow::Break(());
         }
+    }
+
+    ControlFlow::Continue(())
+}
+
+fn handle_in_game_event(
+    event_tx: &mpsc::SyncSender<GameEvent>,
+    ui_state: &mut UiState,
+    event: &Event,
+) -> ControlFlow<()> {
+    if let Some(key_ev) = event.as_key_event() {
+        handle_in_game_key_event(event_tx, ui_state, key_ev)?;
+    }
+
+    ControlFlow::Continue(())
+}
+
+fn handle_in_game_key_event(
+    event_tx: &mpsc::SyncSender<GameEvent>,
+    ui_state: &mut UiState,
+    event: KeyEvent,
+) -> ControlFlow<()> {
+    // There are lots of early returns because each event
+    // can only have one associated keycode.
+
+    // TODO: Scrolling
+
+    if event.is_release() {
+        return ControlFlow::Continue(());
+    }
+
+    let q_pressed = event.code == KeyCode::Char('q');
+    let ctrl_c =
+        event.code == KeyCode::Char('c') && event.modifiers.contains(KeyModifiers::CONTROL);
+
+    if q_pressed || ctrl_c {
+        let _ = event_tx.try_send(GameEvent::ExitGame);
+        return ControlFlow::Break(());
+    }
+
+    if event.code.is_tab() {
+        ui_state.current_tab = ui_state.current_tab.next_tab();
+        return ControlFlow::Continue(());
+    } else if event.code.is_back_tab() {
+        ui_state.current_tab = ui_state.current_tab.prev_tab();
+        return ControlFlow::Continue(());
+    }
+
+    for (rank, char) in ANTIMATTER_DIMENSIONS_KEYMAP.into_iter().enumerate() {
+        if event.code != KeyCode::Char(char) {
+            continue;
+        }
+
+        let _ = event_tx.try_send(GameEvent::BuyAntimatterDimension {
+            rank,
+            buy_ten: event.modifiers.contains(KeyModifiers::SHIFT),
+        });
+        return ControlFlow::Continue(());
     }
 
     ControlFlow::Continue(())

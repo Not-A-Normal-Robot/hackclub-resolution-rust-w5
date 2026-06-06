@@ -57,7 +57,7 @@ fn handle_event(state_wrapper: &mut AppStateWrapper, event: &GameEvent) -> Contr
             state_wrapper.state.send_modify(|s| *s = AppState::Exiting);
             return ControlFlow::Break(());
         }
-        GameEvent::Unused => (),
+        _ => todo!(),
     }
 
     ControlFlow::Continue(())
