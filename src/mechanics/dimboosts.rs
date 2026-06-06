@@ -119,7 +119,7 @@ impl Display for DimboostReward {
 #[must_use]
 pub fn get_next_reward(dimboosts: u64) -> DimboostReward {
     const FIRST_REWARD: DimboostReward = DimboostReward::UnlockDimAndBoostFirst {
-        unlocks: NonZeroUsize::new(MINIMUM_UNLOCKED_DIMS + 1).unwrap(),
+        unlocks: NonZeroUsize::new(MINIMUM_UNLOCKED_DIMS).unwrap(),
     };
 
     /// How many dimboosts are only for unlocking the next dimension.
@@ -134,19 +134,19 @@ pub fn get_next_reward(dimboosts: u64) -> DimboostReward {
         x if x < UNLOCKER_DIMBOOSTS as u64 => DimboostReward::UnlockDimAndBoostMultiple {
             // SAFETY: It's added by MINIMUM_UNLOCKED_DIMS beforehand so it will never fail
             unlocks: unsafe {
-                NonZeroUsize::new(dimboosts as usize + MINIMUM_UNLOCKED_DIMS + 1).unwrap_unchecked()
+                NonZeroUsize::new(dimboosts as usize + MINIMUM_UNLOCKED_DIMS).unwrap_unchecked()
             },
-            boosts: ..=(x as usize + 1),
+            boosts: ..=x as usize,
         },
         x if x == UNLOCKER_DIMBOOSTS as u64 => DimboostReward::UnlockSacAndBoostMultiple {
-            boosts: ..=(UNLOCKER_DIMBOOSTS + 1),
+            boosts: ..=UNLOCKER_DIMBOOSTS,
         },
         #[expect(
             clippy::cast_possible_truncation,
             reason = "dimboosts is less than DIMENSION_COUNT"
         )]
         x if x < (DIMENSION_COUNT - 1) as u64 => DimboostReward::BoostMultiple {
-            boosts: ..=(x as usize + 1),
+            boosts: ..=x as usize,
         },
         _ => DimboostReward::BoostAll,
     }
@@ -200,7 +200,11 @@ mod tests {
     fn test_next_rewards() {
         let cases = [
             DimboostReward::UnlockDimAndBoostFirst {
+                unlocks: NonZeroUsize::new(4).unwrap(),
+            },
+            DimboostReward::UnlockDimAndBoostMultiple {
                 unlocks: NonZeroUsize::new(5).unwrap(),
+                boosts: ..=1,
             },
             DimboostReward::UnlockDimAndBoostMultiple {
                 unlocks: NonZeroUsize::new(6).unwrap(),
@@ -210,13 +214,9 @@ mod tests {
                 unlocks: NonZeroUsize::new(7).unwrap(),
                 boosts: ..=3,
             },
-            DimboostReward::UnlockDimAndBoostMultiple {
-                unlocks: NonZeroUsize::new(8).unwrap(),
-                boosts: ..=4,
-            },
-            DimboostReward::UnlockSacAndBoostMultiple { boosts: ..=5 },
+            DimboostReward::UnlockSacAndBoostMultiple { boosts: ..=4 },
+            DimboostReward::BoostMultiple { boosts: ..=5 },
             DimboostReward::BoostMultiple { boosts: ..=6 },
-            DimboostReward::BoostMultiple { boosts: ..=7 },
             DimboostReward::BoostAll,
             DimboostReward::BoostAll,
             DimboostReward::BoostAll,
