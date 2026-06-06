@@ -1,5 +1,6 @@
 use crate::consts::{
-    self, ANTIMATTER_DIMENSION_NAMES, ANTIMATTER_DIMENSIONS_BUY_KEYMAP, ENDING_TEXT,
+    self, ANTIMATTER_DIMENSION_NAMES, ANTIMATTER_DIMENSIONS_BUY_KEYMAP, DIMENSION_COUNT,
+    ENDING_TEXT,
 };
 use crate::mechanics::{antimatter_galaxies, dimboosts, sacrifice, tickspeed};
 use crate::notation::display_number;
@@ -151,9 +152,7 @@ fn render_game(
         TabState::About => render_game_about(frame, main_rect),
     }
 
-    let save_line = Line::from(save_status.to_string())
-        .light_blue()
-        .on_dark_gray();
+    let save_line = Line::from(save_status.to_string()).black().on_light_blue();
 
     frame.render_widget(save_line, footer_rect);
 }
@@ -195,10 +194,9 @@ fn render_game_dimensions(
             Constraint::Length(
                 #[expect(clippy::cast_possible_truncation, reason = "max_unlocked is at most 8")]
                 {
-                    game_state
+                    (1 + game_state
                         .antimatter_dimensions
-                        .max_unlocked(game_state.dimboosts)
-                        .get() as u16
+                        .max_unlocked(game_state.dimboosts) as u16)
                         * 2
                 },
             ),
@@ -478,8 +476,7 @@ fn draw_sacrifice(frame: &mut Frame, game_state: &GameState, rect: Rect) {
 fn dimension_rows(game_state: &GameState) -> impl Iterator<Item = Row<'static>> {
     let max_unlocked = game_state
         .antimatter_dimensions
-        .max_unlocked(game_state.dimboosts)
-        .get();
+        .max_unlocked(game_state.dimboosts);
 
     #[expect(
         clippy::cast_precision_loss,
@@ -489,7 +486,7 @@ fn dimension_rows(game_state: &GameState) -> impl Iterator<Item = Row<'static>> 
         .tickspeed
         .total_resource_multiplier(game_state.antimatter_galaxies as f64);
 
-    (0..=max_unlocked).map(move |rank| {
+    (0..=max_unlocked + 1).map(move |rank| {
         let name = Line::raw(consts::ANTIMATTER_DIMENSION_NAMES[rank]);
         let multiplier = game_state.antimatter_dimensions.get_multiplier(
             rank,
@@ -514,12 +511,15 @@ fn dimension_rows(game_state: &GameState) -> impl Iterator<Item = Row<'static>> 
         });
 
         let cost = game_state.antimatter_dimensions.cost(rank);
+        let dist_to_next_ten = (bought + 1).next_multiple_of(10) - bought;
         #[expect(clippy::cast_sign_loss, reason = "we don't want negatives")]
         #[expect(clippy::cast_possible_truncation, reason = "we already clamped it")]
-        let amt_buyable = (game_state.antimatter / cost).clamp(0.0, 10.0).floor() as u8;
+        let amt_buyable = (game_state.antimatter / cost)
+            .clamp(0.0, dist_to_next_ten as f64)
+            .floor() as u8;
 
         let buy_hint = format!(
-            "[{idx}]: Buy {} (ctrl+{idx} for 1)",
+            "[{idx}]: Buy {} (F{idx} for 1)",
             amt_buyable.max(1),
             idx = rank + 1
         );
@@ -748,9 +748,13 @@ fn handle_in_game_key_event(
         return ControlFlow::Continue(());
     }
 
-    if let Some(char) = event.code.as_char()
-        && let Some(event) = convert_char_to_game_event(char, event.modifiers)
-    {
+    let event = match event.code {
+        KeyCode::Char(c) => convert_char_to_game_event(c, event.modifiers),
+        KeyCode::F(f) => convert_functionkey_to_game_event(f),
+        _ => None,
+    };
+
+    if let Some(event) = event {
         let _ = event_tx.try_send(event);
         return ControlFlow::Continue(());
     }
@@ -776,11 +780,22 @@ fn convert_char_to_game_event(char: char, modifiers: KeyModifiers) -> Option<Gam
         {
             GameEvent::BuyAntimatterDimension {
                 rank,
-                buy_ten: !ctrl_down,
+                buy_ten: true,
             }
         }
         _ => return None,
     };
 
     Some(event)
+}
+
+fn convert_functionkey_to_game_event(f: u8) -> Option<GameEvent> {
+    if (f as usize) < DIMENSION_COUNT {
+        return Some(GameEvent::BuyAntimatterDimension {
+            rank: usize::from(f - 1),
+            buy_ten: false,
+        });
+    }
+
+    None
 }

@@ -1,7 +1,5 @@
 //! Antimatter Dimensions
 
-use std::num::NonZeroUsize;
-
 use serde::{Deserialize, Serialize};
 
 use crate::{consts::DIMENSION_COUNT, mechanics::dimboosts, state::SacrificeState};
@@ -45,7 +43,7 @@ impl AntimatterDimensions {
     ///
     /// This is at most [`DIMENSION_COUNT`].
     #[must_use]
-    pub fn max_unlocked(&self, dimboosts: u64) -> NonZeroUsize {
+    pub fn max_unlocked(&self, dimboosts: u64) -> usize {
         let limit = dimboosts::get_ad_unlock_limit(dimboosts);
 
         let max_unlocked = self
@@ -54,13 +52,15 @@ impl AntimatterDimensions {
             .position(|bought| *bought == 0)
             .unwrap_or(DIMENSION_COUNT - 1);
 
-        NonZeroUsize::new(max_unlocked.min(limit.get())).unwrap_or(NonZeroUsize::MIN)
+        max_unlocked.min(limit.get())
     }
 
     /// Checks whether or not a certain dimension is unlocked.
     #[must_use]
     pub fn is_unlocked(&self, dimboosts: u64, rank: usize) -> bool {
-        rank <= self.max_unlocked(dimboosts).get()
+        let max_unlocked_rank = self.max_unlocked(dimboosts);
+
+        rank <= max_unlocked_rank
     }
 
     /// Tries to buy one antimatter dimension of a certain rank, if possible.
@@ -98,7 +98,7 @@ impl AntimatterDimensions {
             return;
         }
 
-        let next_ten = self.bought_qtys[rank].next_multiple_of(10);
+        let next_ten = (self.bought_qtys[rank] + 1).next_multiple_of(10);
         let to_next_ten = next_ten - self.bought_qtys[rank];
         #[expect(
             clippy::cast_possible_truncation,
@@ -157,7 +157,7 @@ impl AntimatterDimensions {
         }
 
         // The first buy_next_10 might not start 10-aligned.
-        let next_ten = self.bought_qtys[rank].next_multiple_of(10);
+        let next_ten = (self.bought_qtys[rank] + 1).next_multiple_of(10);
         let to_next_ten = next_ten - self.bought_qtys[rank];
         #[expect(
             clippy::cast_possible_truncation,
@@ -178,11 +178,11 @@ impl AntimatterDimensions {
     /// This tries to repeatedly buy *to the next ten*.
     /// For more information, see [`Self::buy_next_ten`].
     pub fn buy_max_all(&mut self, antimatter: &mut f64, dimboosts: u64) {
-        let max_unlocked = self.max_unlocked(dimboosts).get();
+        let max_unlocked = self.max_unlocked(dimboosts);
 
         for rank in 0..=max_unlocked {
             // The first buy_next_10 might not start 10-aligned.
-            let next_ten = self.bought_qtys[rank].next_multiple_of(10);
+            let next_ten = (self.bought_qtys[rank] + 1).next_multiple_of(10);
             let to_next_ten = next_ten - self.bought_qtys[rank];
             #[expect(
                 clippy::cast_possible_truncation,
@@ -220,7 +220,7 @@ impl AntimatterDimensions {
             reason = "we don't care too much about imprecision here"
         )]
         let mut mult = tickspeed_mult
-            * (BUY_TEN_MULT * (bought / 10) as f64)
+            * BUY_TEN_MULT.powf((bought / 10) as f64)
             * dimboosts::get_boost(dimboosts, rank);
 
         if rank == DIMENSION_COUNT - 1 {
@@ -228,5 +228,84 @@ impl AntimatterDimensions {
         }
 
         mult
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_unlock() {
+        let mut dims = AntimatterDimensions::DEFAULT;
+
+        assert_eq!(dims.max_unlocked(0), 0);
+        assert_eq!(dims.max_unlocked(1), 0);
+        assert_eq!(dims.max_unlocked(2), 0);
+        assert_eq!(dims.max_unlocked(3), 0);
+        assert_eq!(dims.max_unlocked(4), 0);
+        assert_eq!(dims.max_unlocked(5), 0);
+
+        dims.bought_qtys[0] = 1;
+
+        assert_eq!(dims.max_unlocked(0), 1);
+        assert_eq!(dims.max_unlocked(1), 1);
+        assert_eq!(dims.max_unlocked(2), 1);
+        assert_eq!(dims.max_unlocked(3), 1);
+        assert_eq!(dims.max_unlocked(4), 1);
+        assert_eq!(dims.max_unlocked(5), 1);
+
+        dims.bought_qtys[1] = 1;
+
+        assert_eq!(dims.max_unlocked(0), 2);
+        assert_eq!(dims.max_unlocked(1), 2);
+        assert_eq!(dims.max_unlocked(2), 2);
+        assert_eq!(dims.max_unlocked(3), 2);
+        assert_eq!(dims.max_unlocked(4), 2);
+        assert_eq!(dims.max_unlocked(5), 2);
+
+        dims.bought_qtys[2] = 1;
+
+        assert_eq!(dims.max_unlocked(0), 3);
+        assert_eq!(dims.max_unlocked(1), 3);
+        assert_eq!(dims.max_unlocked(2), 3);
+        assert_eq!(dims.max_unlocked(3), 3);
+        assert_eq!(dims.max_unlocked(4), 3);
+        assert_eq!(dims.max_unlocked(5), 3);
+
+        dims.bought_qtys[3] = 1;
+
+        assert_eq!(dims.max_unlocked(0), 3);
+        assert_eq!(dims.max_unlocked(1), 4);
+        assert_eq!(dims.max_unlocked(2), 4);
+        assert_eq!(dims.max_unlocked(3), 4);
+        assert_eq!(dims.max_unlocked(4), 4);
+        assert_eq!(dims.max_unlocked(5), 4);
+
+        dims.bought_qtys[4] = 1;
+
+        assert_eq!(dims.max_unlocked(1), 4);
+        assert_eq!(dims.max_unlocked(2), 5);
+        assert_eq!(dims.max_unlocked(3), 5);
+        assert_eq!(dims.max_unlocked(4), 5);
+        assert_eq!(dims.max_unlocked(5), 5);
+
+        dims.bought_qtys[5] = 1;
+
+        assert_eq!(dims.max_unlocked(2), 5);
+        assert_eq!(dims.max_unlocked(3), 6);
+        assert_eq!(dims.max_unlocked(4), 6);
+        assert_eq!(dims.max_unlocked(5), 6);
+
+        dims.bought_qtys[6] = 1;
+
+        assert_eq!(dims.max_unlocked(3), 6);
+        assert_eq!(dims.max_unlocked(4), 7);
+        assert_eq!(dims.max_unlocked(5), 7);
+
+        dims.bought_qtys[7] = 1;
+
+        assert_eq!(dims.max_unlocked(4), 7);
+        assert_eq!(dims.max_unlocked(5), 7);
     }
 }

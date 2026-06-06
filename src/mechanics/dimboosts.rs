@@ -13,11 +13,11 @@ pub const BOOST_MULTIPLIER: f64 = 2.0;
 /// Gets the rank of the highest-rank Antimatter Dimension you can buy with a certain
 /// amount of dimboosts.
 ///
-/// This is at most [`DIMENSION_COUNT`].
+/// This is less than [`DIMENSION_COUNT`].
 #[must_use]
 pub fn get_ad_unlock_limit(dimboosts: u64) -> NonZeroUsize {
     let dimboosts = usize::try_from(dimboosts).unwrap_or(usize::MAX);
-    let limit = (dimboosts.saturating_add(MINIMUM_UNLOCKED_DIMS)).min(DIMENSION_COUNT);
+    let limit = (dimboosts.saturating_add(MINIMUM_UNLOCKED_DIMS - 1)).min(DIMENSION_COUNT - 1);
     unsafe { NonZeroUsize::new(limit).unwrap_unchecked() }
 }
 
@@ -159,15 +159,15 @@ mod tests {
     #[test]
     fn test_ad_unlock_limit() {
         let io = [
-            (0u64, 4),
-            (1u64, 5),
-            (2u64, 6),
-            (3u64, 7),
-            (4u64, 8),
-            (5u64, 8),
-            (u64::from(u32::MAX), 8),
-            ((usize::MAX) as u64, 8),
-            (u64::MAX, 8),
+            (0u64, 3),
+            (1u64, 4),
+            (2u64, 5),
+            (3u64, 6),
+            (4u64, 7),
+            (5u64, 7),
+            (u64::from(u32::MAX), 7),
+            ((usize::MAX) as u64, 7),
+            (u64::MAX, 7),
         ];
 
         for (input, expected_out) in io {
