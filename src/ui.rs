@@ -1,4 +1,6 @@
-use crate::consts::{self, ANTIMATTER_DIMENSION_NAMES, ANTIMATTER_DIMENSIONS_KEYMAP, ENDING_TEXT};
+use crate::consts::{
+    self, ANTIMATTER_DIMENSION_NAMES, ANTIMATTER_DIMENSIONS_BUY_KEYMAP, ENDING_TEXT,
+};
 use crate::mechanics::{antimatter_galaxies, dimboosts, sacrifice, tickspeed};
 use crate::notation::display_number;
 use crate::state::{AppState, SaveStatus, TabState, UiState};
@@ -33,7 +35,7 @@ pub fn ui_thread(
 ) -> io::Result<()> {
     enable_raw_mode()?;
     let mut stderr = io::stderr();
-    execute!(stderr, EnterAlternateScreen, EnableMouseCapture)?;
+    execute!(stderr, EnterAlternateScreen, EnableMouseCapture,)?;
     let backend = CrosstermBackend::new(BufWriter::new(std::io::stderr()));
     let mut terminal = Terminal::new(backend)?;
 
@@ -43,7 +45,7 @@ pub fn ui_thread(
     execute!(
         terminal.backend_mut(),
         LeaveAlternateScreen,
-        DisableMouseCapture
+        DisableMouseCapture,
     )?;
 
     terminal.show_cursor()?;
@@ -517,7 +519,7 @@ fn dimension_rows(game_state: &GameState) -> impl Iterator<Item = Row<'static>> 
         let amt_buyable = (game_state.antimatter / cost).clamp(0.0, 10.0).floor() as u8;
 
         let buy_hint = format!(
-            "[{idx}]: Buy {} (shift+{idx} for 1)",
+            "[{idx}]: Buy {} (ctrl+{idx} for 1)",
             amt_buyable.max(1),
             idx = rank + 1
         );
@@ -738,15 +740,6 @@ fn handle_in_game_key_event(
         return ControlFlow::Continue(());
     }
 
-    let q_pressed = event.code == KeyCode::Char('q');
-    let ctrl_c =
-        event.code == KeyCode::Char('c') && event.modifiers.contains(KeyModifiers::CONTROL);
-
-    if q_pressed || ctrl_c {
-        let _ = event_tx.try_send(GameEvent::ExitGame);
-        return ControlFlow::Break(());
-    }
-
     if event.code.is_tab() {
         ui_state.current_tab = ui_state.current_tab.next_tab();
         return ControlFlow::Continue(());
@@ -755,17 +748,39 @@ fn handle_in_game_key_event(
         return ControlFlow::Continue(());
     }
 
-    for (rank, char) in ANTIMATTER_DIMENSIONS_KEYMAP.into_iter().enumerate() {
-        if event.code != KeyCode::Char(char) {
-            continue;
-        }
-
-        let _ = event_tx.try_send(GameEvent::BuyAntimatterDimension {
-            rank,
-            buy_ten: event.modifiers.contains(KeyModifiers::SHIFT),
-        });
+    if let Some(char) = event.code.as_char()
+        && let Some(event) = convert_char_to_game_event(char, event.modifiers)
+    {
+        let _ = event_tx.try_send(event);
         return ControlFlow::Continue(());
     }
 
     ControlFlow::Continue(())
+}
+
+fn convert_char_to_game_event(char: char, modifiers: KeyModifiers) -> Option<GameEvent> {
+    let ctrl_down = modifiers.contains(KeyModifiers::CONTROL);
+
+    let event = match char {
+        'q' => GameEvent::ExitGame,
+        'c' if ctrl_down => GameEvent::ExitGame,
+        't' => GameEvent::BuyTickspeed { buy_max: true },
+        'T' => GameEvent::BuyTickspeed { buy_max: false },
+        's' => GameEvent::PerformSacrifice,
+        'm' => GameEvent::MaxAll,
+        'd' => GameEvent::BuyDimensionBoost,
+        'g' => GameEvent::BuyAntimatterGalaxy,
+        _ if let Some(rank) = ANTIMATTER_DIMENSIONS_BUY_KEYMAP
+            .iter()
+            .position(|&c| c == char) =>
+        {
+            GameEvent::BuyAntimatterDimension {
+                rank,
+                buy_ten: !ctrl_down,
+            }
+        }
+        _ => return None,
+    };
+
+    Some(event)
 }

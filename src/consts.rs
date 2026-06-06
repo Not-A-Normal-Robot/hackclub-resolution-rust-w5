@@ -14,8 +14,8 @@ pub static ANTIMATTER_DIMENSION_NAMES: [&str; DIMENSION_COUNT] = [
     "8th Antimatter Dimension",
 ];
 
-/// Gets the key char for each antimatter dimension.
-pub(crate) static ANTIMATTER_DIMENSIONS_KEYMAP: [char; DIMENSION_COUNT] =
+/// Gets the keymap for buying each antimatter dimension.
+pub(crate) static ANTIMATTER_DIMENSIONS_BUY_KEYMAP: [char; DIMENSION_COUNT] =
     ['1', '2', '3', '4', '5', '6', '7', '8'];
 
 pub static ENDING_TEXT: &str = "The world has collapsed due to excess antimatter. (Infinity reached)\n\

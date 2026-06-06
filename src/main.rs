@@ -86,7 +86,7 @@ fn on_panic() {
     let _ = execute!(
         terminal.backend_mut(),
         LeaveAlternateScreen,
-        DisableMouseCapture
+        DisableMouseCapture,
     );
 
     let _ = terminal.show_cursor();
