@@ -27,4 +27,4 @@ Thanks for playing!\n\
 Made by NOT_A_ROBOT";
 
 /// The minimum size of the terminal in characters.
-pub const MINIMUM_TERMINAL_SIZE: (u16, u16) = (120, 48);
+pub const MINIMUM_TERMINAL_SIZE: (u16, u16) = (80, 52);

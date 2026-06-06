@@ -11,7 +11,7 @@ use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::{HorizontalAlignment, Margin, Rect};
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Cell, Paragraph, Row, ScrollbarState, Table, Tabs};
+use ratatui::widgets::{Block, Cell, Paragraph, Row, Table, Tabs, Wrap};
 use ratatui::{
     Frame, Terminal,
     backend::CrosstermBackend,
@@ -159,7 +159,7 @@ fn render_game(
 
 fn render_game_dimensions(frame: &mut Frame, game_state: &GameState, mut rect: Rect) {
     if game_state.antimatter.is_infinite() {
-        let paragraph = Paragraph::new(ENDING_TEXT);
+        let paragraph = Paragraph::new(ENDING_TEXT).wrap(Wrap { trim: false });
 
         frame.render_widget(paragraph, rect);
         return;
@@ -172,7 +172,8 @@ fn render_game_dimensions(frame: &mut Frame, game_state: &GameState, mut rect: R
             Minimum width: {}",
             frame.area().width,
             MINIMUM_TERMINAL_SIZE.0
-        ));
+        ))
+        .wrap(Wrap { trim: false });
 
         frame.render_widget(paragraph, rect);
         return;
@@ -185,7 +186,8 @@ fn render_game_dimensions(frame: &mut Frame, game_state: &GameState, mut rect: R
             Minimum height: {}",
             frame.area().height,
             MINIMUM_TERMINAL_SIZE.1
-        ));
+        ))
+        .wrap(Wrap { trim: false });
 
         frame.render_widget(paragraph, rect);
         return;
@@ -457,10 +459,11 @@ fn draw_sacrifice(frame: &mut Frame, game_state: &GameState, rect: Rect) {
     };
 
     let cur_effect = format!(
-        "Current mult. on {ad8}: ×{cur_mult}",
-        ad8 = ANTIMATTER_DIMENSION_NAMES.last().unwrap(),
+        "Current mult: ×{cur_mult}",
         cur_mult = display_number(game_state.sacrifice_state.get_multiplier())
     );
+
+    let cur_effect = Paragraph::new(cur_effect).wrap(Wrap { trim: false });
 
     let any_ad8_bought = *game_state.antimatter_dimensions.bought_qtys.last().unwrap() > 0;
 
@@ -481,7 +484,7 @@ fn draw_sacrifice(frame: &mut Frame, game_state: &GameState, rect: Rect) {
         )
     };
 
-    let description = Paragraph::new(description);
+    let description = Paragraph::new(description).wrap(Wrap { trim: false });
 
     let description = if any_ad8_bought {
         description.style(Style::default().green())
@@ -507,7 +510,9 @@ fn dimension_rows(game_state: &GameState) -> impl Iterator<Item = Row<'static>> 
         .tickspeed
         .total_resource_multiplier(game_state.antimatter_galaxies as f64);
 
-    (0..=max_unlocked + 1).map(move |rank| {
+    let max_displayed = (max_unlocked + 1).min(DIMENSION_COUNT - 1);
+
+    (0..=max_displayed).map(move |rank| {
         let name = Line::raw(consts::ANTIMATTER_DIMENSION_NAMES[rank]);
         let multiplier = game_state.antimatter_dimensions.get_multiplier(
             rank,
@@ -617,7 +622,7 @@ fn draw_dimboosts(frame: &mut Frame, game_state: &GameState, rect: Rect) {
     };
 
     let reward = dimboosts::get_next_reward(game_state.dimboosts);
-    let reward = Paragraph::new(format!("{reward}"));
+    let reward = Paragraph::new(format!("{reward}")).wrap(Wrap { trim: false });
 
     frame.render_widget(block, rect);
     frame.render_widget(purchases, purchases_rect);
@@ -667,7 +672,8 @@ fn draw_antimatter_galaxies(frame: &mut Frame, game_state: &GameState, rect: Rec
 
     let reward = Paragraph::new(
         "Reset your dimensions and Dimension Boosts to increase the power of Tickspeed upgrades",
-    );
+    )
+    .wrap(Wrap { trim: false });
 
     frame.render_widget(block, rect);
 
@@ -683,7 +689,7 @@ fn render_game_about(frame: &mut Frame, rect: Rect) {
         "This game is a stripped-down recreation \
         of Antimatter Dimensions and ends when you reach 1.8e308 antimatter.\n\n\
         For the full experience, play the real game! <https://ivark.github.io/AntimatterDimensions/>",
-    );
+    ).wrap(Wrap { trim: false });
 
     frame.render_widget(paragraph, rect);
 }

@@ -96,17 +96,17 @@ impl Display for DimboostReward {
                 f,
                 "Reset your dimensions to unlock the {ad_name} and give a ×2.0 multiplier to dimensions 1–{last_boosted}",
                 ad_name = ANTIMATTER_DIMENSION_NAMES[unlocks.get()],
-                last_boosted = boosts.end
+                last_boosted = boosts.end + 1
             ),
             Self::UnlockSacAndBoostMultiple { boosts } => write!(
                 f,
                 "Reset your dimensions to unlock Dimensional Sacrifice and give a ×2.0 multiplier to dimensions 1–{last_boosted}",
-                last_boosted = boosts.end
+                last_boosted = boosts.end + 1
             ),
             Self::BoostMultiple { boosts } => write!(
                 f,
                 "Reset your dimensions to give a ×2.0 multiplier to dimensions 1–{last_boosted}",
-                last_boosted = boosts.end
+                last_boosted = boosts.end + 1
             ),
             Self::BoostAll => {
                 f.write_str("Reset your dimensions to give a ×2.0 multiplier to all dimensions")
