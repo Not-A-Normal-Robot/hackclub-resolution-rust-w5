@@ -762,8 +762,6 @@ fn handle_in_game_key_event(
     // There are lots of early returns because each event
     // can only have one associated keycode.
 
-    // TODO: Scrolling
-
     if event.is_release() {
         return ControlFlow::Continue(());
     }

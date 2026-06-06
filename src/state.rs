@@ -6,7 +6,6 @@ use std::{
     time::Instant,
 };
 
-use ratatui::widgets::ScrollbarState;
 use serde::{Deserialize, Serialize};
 use strum_macros::{EnumCount, EnumIs};
 use tokio::sync::watch;
@@ -183,13 +182,11 @@ pub struct TickspeedState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct UiState {
     pub current_tab: TabState,
-    pub scroll_state: ScrollbarState,
 }
 
 impl UiState {
     pub const DEFAULT: Self = Self {
         current_tab: TabState::DEFAULT,
-        scroll_state: ScrollbarState::new(100),
     };
 }
 
