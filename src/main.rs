@@ -1,4 +1,4 @@
-use std::{io, sync::mpsc};
+use std::{io, sync::mpsc, thread, time::Duration};
 
 use ratatui::{
     Terminal,
@@ -12,26 +12,56 @@ use ratatui::{
 use w5_antimatter_dimensions::{AppStateWrapper, logic::logic_thread, ui::ui_thread};
 
 const GAME_EVENT_BUFFER_SIZE: usize = 128;
+const THREAD_POLL_WAIT_DURATION: Duration = Duration::from_millis(250);
 
 fn main() -> io::Result<()> {
     register_panic_hook();
 
-    std::thread::scope(|s| {
-        let (event_tx, event_rx) = mpsc::sync_channel(GAME_EVENT_BUFFER_SIZE);
+    let (event_tx, event_rx) = mpsc::sync_channel(GAME_EVENT_BUFFER_SIZE);
 
-        let mut state = AppStateWrapper::new(event_rx);
-        let state_rx = state.subscribe();
+    let mut state = AppStateWrapper::new(event_rx);
+    let state_rx = state.subscribe();
 
-        std::thread::Builder::new()
-            .name("logic".into())
-            .spawn_scoped(s, move || logic_thread(&mut state))?;
+    let logic_thread = std::thread::Builder::new()
+        .name("logic".into())
+        .spawn(move || logic_thread(&mut state))?;
 
-        std::thread::Builder::new()
-            .name("ui".into())
-            .spawn_scoped(s, move || ui_thread(&state_rx, &event_tx))?;
+    let ui_thread = std::thread::Builder::new()
+        .name("ui".into())
+        .spawn(move || ui_thread(&state_rx, &event_tx))?;
 
-        Ok::<(), io::Error>(())
-    })
+    let mut logic_thread = Some(logic_thread);
+    let mut ui_thread = Some(ui_thread);
+
+    loop {
+        if logic_thread.is_none() && ui_thread.is_none() {
+            break;
+        }
+
+        if let Some(ref jh) = logic_thread
+            && jh.is_finished()
+        {
+            let _ = logic_thread
+                .take()
+                .unwrap()
+                .join()
+                .expect("logic thread panicked! this is a bug");
+        }
+
+        if let Some(ref jh) = ui_thread
+            && jh.is_finished()
+        {
+            ui_thread
+                .take()
+                .unwrap()
+                .join()
+                .expect("ui thread panicked! this is a bug")?;
+        }
+
+        thread::sleep(THREAD_POLL_WAIT_DURATION);
+    }
+
+    Ok::<(), io::Error>(())
 }
 
 fn register_panic_hook() {
